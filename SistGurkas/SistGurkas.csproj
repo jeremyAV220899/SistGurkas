@@ -10,4 +10,10 @@
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Controllers\Comercial\" />
+    <Folder Include="Models\Comercial\" />
+    <Folder Include="Views\Comercial\" />
+  </ItemGroup>
+
 </Project>

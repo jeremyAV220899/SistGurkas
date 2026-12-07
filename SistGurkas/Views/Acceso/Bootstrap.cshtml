@@ -1,0 +1,51 @@
+@model SistGurkas.Models.Acceso.BootstrapAdminViewModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crear Administrador inicial | Portal Gurkas</title>
+    <link rel="shortcut icon" href="~/assets/media/gurkas/gurkas.ico" />
+    <link href="~/assets/plugins/global/plugins.bundle.css" rel="stylesheet" />
+    <link href="~/assets/css/style.bundle.css" rel="stylesheet" />
+    <style>
+        html,body{min-height:100%;margin:0;background:#0b1725;font-family:Inter,Arial,sans-serif}
+        body{display:flex;align-items:center;justify-content:center;padding:24px}
+        .bootstrap-card{width:min(560px,100%);background:#fff;border-radius:18px;padding:38px 42px;box-shadow:0 22px 65px rgba(0,0,0,.32)}
+        .bootstrap-title{font-size:27px;font-weight:700;color:#151b27;text-align:center;margin-bottom:8px}
+        .bootstrap-subtitle{text-align:center;color:#7b8190;margin-bottom:26px}
+        .field{margin-bottom:17px}.form-label{font-weight:600;color:#343a48}
+        .btn-gurkas{background:#ef0018;color:white;border:0;border-radius:8px;height:48px;font-weight:600;width:100%}
+        .btn-gurkas:hover{background:#d90016;color:white}
+        .secure-note{font-size:12px;color:#7b8190;text-align:center;margin-top:18px}
+        @@media(max-width:520px){.bootstrap-card{padding:28px 22px}}
+    </style>
+</head>
+<body>
+    <main class="bootstrap-card">
+        <div class="bootstrap-title">Primer Administrador ERP</div>
+        <div class="bootstrap-subtitle">Inicializa la cuenta de administración de Gurkas</div>
+        <div class="alert alert-warning">Esta pantalla solo está habilitada mientras no exista ningún usuario en el ERP. Se cerrará automáticamente después de crear la primera cuenta.</div>
+        <form asp-controller="Acceso" asp-action="Bootstrap" method="post">
+            @Html.AntiForgeryToken()
+            @Html.ValidationSummary(false, "", new { @class = "alert alert-danger" })
+            <div class="row">
+                <div class="col-md-6 field"><label class="form-label">Nombres</label><input asp-for="Nombres" class="form-control form-control-lg" autocomplete="given-name"/><span asp-validation-for="Nombres" class="text-danger"></span></div>
+                <div class="col-md-6 field"><label class="form-label">Apellidos</label><input asp-for="Apellidos" class="form-control form-control-lg" autocomplete="family-name"/><span asp-validation-for="Apellidos" class="text-danger"></span></div>
+            </div>
+            <div class="field"><label class="form-label">Usuario</label><input asp-for="Usuario" class="form-control form-control-lg" autocomplete="username"/><span asp-validation-for="Usuario" class="text-danger"></span></div>
+            <div class="field"><label class="form-label">Correo</label><input asp-for="Correo" class="form-control form-control-lg" autocomplete="email"/><span asp-validation-for="Correo" class="text-danger"></span></div>
+            <div class="field"><label class="form-label">Contraseña</label><input asp-for="Clave" type="password" class="form-control form-control-lg" autocomplete="new-password"/><span asp-validation-for="Clave" class="text-danger"></span><small class="text-muted">Mínimo 12 caracteres, con mayúscula, minúscula, número y símbolo.</small></div>
+            <div class="field"><label class="form-label">Confirmar contraseña</label><input asp-for="ConfirmarClave" type="password" class="form-control form-control-lg" autocomplete="new-password"/><span asp-validation-for="ConfirmarClave" class="text-danger"></span></div>
+            <button type="submit" class="btn-gurkas mt-2">Crear Administrador inicial</button>
+        </form>
+        <div class="secure-note">La contraseña se almacena mediante hash seguro. No se guarda en texto plano.</div>
+        <div class="text-center mt-4"><a asp-controller="Acceso" asp-action="Index">Volver al login</a></div>
+    </main>
+    <script src="~/assets/plugins/global/plugins.bundle.js"></script>
+    <script src="~/assets/js/scripts.bundle.js"></script>
+</body>
+</html>

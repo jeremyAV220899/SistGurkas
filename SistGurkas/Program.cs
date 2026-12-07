@@ -1,45 +1,50 @@
 using SistGurkas.Services.OpenAI;
+using SistGurkas.Services.Comercial;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using SistGurkas.Services.Seguridad;
 
 var builder = WebApplication.CreateBuilder(args);
-
-// Add services to the container.
-const long maxUploadSize = 100L * 1024 * 1024; // 100 MB
-
-builder.Services.Configure<FormOptions>(options =>
-{
-    options.MultipartBodyLengthLimit = maxUploadSize;
-});
-
-builder.WebHost.ConfigureKestrel(options =>
-{
-    options.Limits.MaxRequestBodySize = maxUploadSize;
-});
-
+const long maxUploadSize = 100L * 1024 * 1024;
+builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = maxUploadSize);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = maxUploadSize);
 builder.Services.AddControllersWithViews();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Acceso/Index";
+        options.LogoutPath = "/Acceso/Logout";
+        options.AccessDeniedPath = "/Acceso/Index";
+        options.Cookie.Name = "GurkasERP.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+    });
+builder.Services.AddAuthorization(options =>
+{
+    // Protect every MVC endpoint by default. Login action is explicitly AllowAnonymous.
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+builder.Services.AddScoped<SeguridadAuthService>();
 builder.Services.AddHttpClient<IOpenAiTdrService, OpenAiTdrService>(c => c.Timeout = TimeSpan.FromMinutes(10));
+builder.Services.AddScoped<IComercialKAMService, ComercialKAMService>();
 
 var app = builder.Build();
-
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
-
 app.UseHttpsRedirection();
 app.UseRouting();
-
+app.UseAuthentication();
 app.UseAuthorization();
-
+app.UseStaticFiles();
 app.MapStaticAssets();
-
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Acceso}/{action=Index}/{id?}")
-    .WithStaticAssets();
-
-
+app.MapControllerRoute(name: "default", pattern: "{controller=Acceso}/{action=Index}/{id?}").WithStaticAssets();
 app.Run();

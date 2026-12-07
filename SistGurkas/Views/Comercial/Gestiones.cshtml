@@ -1,0 +1,185 @@
+@model SistGurkas.Models.Comercial.HistorialGestionKAMViewModel
+@{
+    ViewData["Title"] = "Historial de gestiones";
+    var kam = Model.Kam;
+    string EstadoSeguimiento(DateTime? fecha) { if (!fecha.HasValue) return "Sin seguimiento"; if (fecha.Value < DateTime.Now) return "Vencido"; if (fecha.Value.Date == DateTime.Today) return "Hoy"; if (fecha.Value.Date <= DateTime.Today.AddDays(1)) return "Mañana"; return "Programado"; }
+    string EstadoCss(DateTime? fecha) { if (!fecha.HasValue) return "gurkas-status-neutral"; if (fecha.Value < DateTime.Now) return "gurkas-status-danger"; if (fecha.Value.Date <= DateTime.Today.AddDays(1)) return "gurkas-status-warning"; return "gurkas-status-success"; }
+}
+<div class="gurkas-page-content gurkas-history-page">
+    <div class="gurkas-page-header">
+        <div>
+            <div class="gurkas-eyebrow">COMERCIAL PRIVADAS / ACTIVIDAD</div>
+            <h1 class="gurkas-page-title">Historial de gestiones</h1>
+            <p class="gurkas-page-subtitle">Consulta y analiza tus actividades comerciales, resultados y próximos compromisos.</p>
+        </div>
+        <div class="gurkas-header-actions">
+            <a asp-action="Index" asp-route-kam="@kam" class="btn gurkas-btn-secondary">← Mi Gestión</a>
+            <a asp-action="Prospectos" asp-route-kam="@kam" class="btn gurkas-btn-secondary">Mi cartera</a>
+        </div>
+    </div>
+
+    <div class="gurkas-kpi-strip mb-5">
+        <div class="gurkas-kpi-item"><span class="gurkas-kpi-label">Gestiones del período</span><strong>@Model.Total</strong><small>Actividades registradas</small></div>
+        <div class="gurkas-kpi-item gurkas-kpi-success"><span class="gurkas-kpi-label">Contactos efectivos</span><strong>@Model.Efectivos</strong><small>@(Model.Total == 0 ? 0 : Math.Round((decimal)Model.Efectivos / Model.Total * 100))% de las gestiones</small></div>
+        <div class="gurkas-kpi-item gurkas-kpi-warning"><span class="gurkas-kpi-label">Seguimientos pendientes</span><strong>@Model.Pendientes</strong><small>Próximas acciones programadas</small></div>
+        <div class="gurkas-kpi-item gurkas-kpi-danger"><span class="gurkas-kpi-label">Seguimientos vencidos</span><strong>@Model.Vencidos</strong><small>Requieren atención</small></div>
+    </div>
+
+    <section class="gurkas-panel mb-5">
+        <div class="gurkas-panel-header">
+            <div><h2>Filtros</h2><p>Filtra el historial por período y tipo de actividad.</p></div>
+            <span class="gurkas-count">@Model.Gestiones.Count resultados</span>
+        </div>
+        <div class="gurkas-panel-body">
+            <form asp-action="Gestiones" method="get" class="gurkas-history-filters">
+                <input type="hidden" name="kam" value="@kam" />
+                <div class="gurkas-form-field"><label>Desde</label><input type="date" name="desde" value="@Model.Desde?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div class="gurkas-form-field"><label>Hasta</label><input type="date" name="hasta" value="@Model.Hasta?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div class="gurkas-form-field"><label>Tipo de gestión</label><select name="tipo" class="form-select"><option value="">Todos</option>@foreach (var t in new[] { "Visita de campo", "Llamada", "Correo", "WhatsApp", "Reunión", "Prospección", "LinkedIn", "Seguimiento", "Cotización", "Otro" }) { <option value="@t" selected="@(Model.Tipo == t)">@t</option>}</select></div>
+                <div class="gurkas-form-field"><label>Contacto efectivo</label><select name="contactoEfectivo" class="form-select"><option value="">Todos</option><option value="SI" selected="@(Model.ContactoEfectivo == "SI")">Sí</option><option value="NO" selected="@(Model.ContactoEfectivo == "NO")">No</option></select></div>
+                <div class="gurkas-form-field gurkas-history-search"><label>Buscar</label><input name="buscar" value="@Model.Buscar" class="form-control" placeholder="Empresa, contacto, resultado, servicio…" /></div>
+                <div class="gurkas-history-filter-actions"><button type="submit" class="btn gurkas-btn-primary">Aplicar</button><a asp-action="Gestiones" asp-route-kam="@kam" class="btn gurkas-btn-secondary">Limpiar</a></div>
+            </form>
+        </div>
+    </section>
+
+    <section class="gurkas-panel gurkas-history-results">
+        <div class="gurkas-panel-header">
+            <div><h2>Actividad registrada</h2><p>Ordenada de la más reciente a la más antigua. Abre una fila para ver el detalle.</p></div>
+            <span class="gurkas-count">@Model.Gestiones.Count gestiones</span>
+        </div>
+        <div class="table-responsive gurkas-history-table-wrap">
+            <table class="table gurkas-table gurkas-history-table align-middle mb-0">
+                <thead>
+                    <tr><th class="col-date">Fecha / hora</th><th class="col-company">Empresa / contacto</th><th class="col-activity">Actividad</th><th class="col-result">Resultado</th><th class="col-next">Próxima acción</th><th class="col-status">Estado</th><th class="col-detail">Detalle</th></tr>
+                </thead>
+                <tbody>
+                @if (!Model.Gestiones.Any())
+                {
+                    <tr><td colspan="7"><div class="gurkas-empty-state py-5"><strong>No hay gestiones para estos filtros</strong><p>Amplía el período o elimina algún filtro.</p><a asp-action="Index" asp-route-kam="@kam" class="btn gurkas-btn-secondary">Volver a Mi Gestión</a></div></td></tr>
+                }
+                @foreach (var a in Model.Gestiones)
+                {
+                    var estado = EstadoSeguimiento(a.FechaProximaAccion);
+                    <tr>
+                        <td class="col-date"><strong>@a.FechaHora.ToString("dd/MM/yyyy")</strong><span class="history-subtext">@a.FechaHora.ToString("HH:mm")</span></td>
+                        <td class="col-company"><strong class="history-company">@a.Empresa</strong>@if (!string.IsNullOrWhiteSpace(a.Contacto)){<span class="history-subtext">@a.Contacto</span>}</td>
+                        <td class="col-activity"><span class="gurkas-status gurkas-status-neutral">@a.Tipo</span>@if (!string.IsNullOrWhiteSpace(a.ServicioOfrecido)){<span class="history-subtext">@a.ServicioOfrecido</span>}</td>
+                        <td class="col-result"><div class="history-result-text">@a.Resultado</div></td>
+                        <td class="col-next">@if (a.FechaProximaAccion.HasValue){<strong class="history-next-title">@a.ProximaAccion</strong><span class="history-subtext history-next-date">@a.FechaProximaAccion.Value.ToString("dd/MM/yyyy HH:mm")</span>}else{<span class="text-muted">—</span>}</td>
+                        <td class="col-status"><span class="gurkas-status @EstadoCss(a.FechaProximaAccion)">@estado</span></td>
+                        <td class="col-detail"><button type="button" class="btn btn-sm gurkas-btn-secondary js-gurkas-gestion-detail" data-bs-toggle="modal" data-bs-target="#modalDetalleGestion" data-company="@a.Empresa" data-date="@a.FechaHora.ToString("dddd dd MMMM yyyy · HH:mm")" data-type="@a.Tipo" data-contact="@a.Contacto" data-service="@a.ServicioOfrecido" data-effective="@(a.ContactoEfectivo ? "Sí" : "No")" data-result="@a.Resultado" data-comment="@a.Comentario" data-next="@a.ProximaAccion" data-nextdate="@a.FechaProximaAccion?.ToString("dd/MM/yyyy HH:mm")" data-state="@estado" data-stateclass="@EstadoCss(a.FechaProximaAccion)">Detalle</button></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="gurkas-panel-footer">Los compromisos derivados de una gestión se muestran como pendientes, programados o vencidos según su fecha. La cancelación y reprogramación con recordatorios automáticos será el siguiente paso de esta funcionalidad.</div>
+    </section>
+
+    <div class="modal fade" id="modalDetalleGestion" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content gurkas-modal">
+                <div class="modal-header">
+                    <div><div class="gurkas-eyebrow">DETALLE DE GESTIÓN</div><h2 class="modal-title" id="gdCompany">Gestión</h2><p class="gurkas-page-subtitle mb-0" id="gdDate"></p></div>
+                    <button type="button" class="btn btn-icon btn-sm btn-light" data-bs-dismiss="modal"><i class="ki-duotone ki-cross fs-2"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="gurkas-detail-grid">
+                        <div><label>Tipo de actividad</label><strong id="gdType"></strong></div><div><label>Contacto</label><strong id="gdContact"></strong></div>
+                        <div><label>Servicio ofrecido</label><strong id="gdService"></strong></div><div><label>Contacto efectivo</label><strong id="gdEffective"></strong></div>
+                        <div class="span-2"><label>Resultado</label><p id="gdResult"></p></div><div class="span-2"><label>Comentario</label><p id="gdComment"></p></div>
+                        <div class="span-2"><label>Próxima acción</label><strong id="gdNext"></strong><p id="gdNextDate"></p><span id="gdState" class="gurkas-status"></span></div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button class="btn gurkas-btn-secondary" data-bs-dismiss="modal">Cerrar</button></div>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        /* Ajustes locales de la tabla: conserva el estilo Gurkas y mejora el encaje de columnas */
+        .gurkas-history-page .gurkas-history-table-wrap {
+            padding: 0 12px;
+            overflow-x: auto;
+        }
+        .gurkas-history-page .gurkas-history-table {
+            width: 100%;
+            min-width: 1120px;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 0;
+        }
+        .gurkas-history-page .gurkas-history-table thead th {
+            padding: 14px 14px;
+            vertical-align: middle;
+            white-space: normal;
+            line-height: 1.35;
+            font-weight: 600;
+        }
+        .gurkas-history-page .gurkas-history-table tbody td {
+            padding: 16px 14px;
+            vertical-align: top;
+            line-height: 1.45;
+            overflow-wrap: anywhere;
+        }
+        .gurkas-history-page .gurkas-history-table tbody tr:hover {
+            background-color: rgba(35, 89, 132, .035);
+        }
+        .gurkas-history-page .gurkas-history-table .col-date { width: 115px; }
+        .gurkas-history-page .gurkas-history-table .col-company { width: 205px; }
+        .gurkas-history-page .gurkas-history-table .col-activity { width: 165px; }
+        .gurkas-history-page .gurkas-history-table .col-result { width: 29%; }
+        .gurkas-history-page .gurkas-history-table .col-next { width: 205px; }
+        .gurkas-history-page .gurkas-history-table .col-status { width: 125px; }
+        .gurkas-history-page .gurkas-history-table .col-detail { width: 95px; text-align: center; }
+        .gurkas-history-page .history-subtext {
+            display: block;
+            margin-top: 4px;
+            color: #7e8798;
+            font-size: 12px;
+            font-weight: 400;
+        }
+        .gurkas-history-page .history-company {
+            display: block;
+            line-height: 1.35;
+        }
+        .gurkas-history-page .history-result-text {
+            white-space: normal;
+            line-height: 1.5;
+            color: #4b5563;
+        }
+        .gurkas-history-page .history-next-title {
+            display: block;
+            line-height: 1.4;
+        }
+        .gurkas-history-page .history-next-date {
+            white-space: nowrap;
+        }
+        .gurkas-history-page .col-detail .btn {
+            white-space: nowrap;
+        }
+        @@media (max-width: 1200px) {
+            .gurkas-history-page .gurkas-history-table-wrap { padding: 0 8px; }
+            .gurkas-history-page .gurkas-history-table thead th,
+            .gurkas-history-page .gurkas-history-table tbody td { padding: 12px 10px; }
+        }
+    </style>
+
+    <script>
+        (function () {
+            const modal = document.getElementById('modalDetalleGestion');
+            if (!modal) return;
+            document.querySelectorAll('.js-gurkas-gestion-detail').forEach(b => b.addEventListener('click', () => {
+                const d = b.dataset;
+                const put = (id, v) => document.getElementById(id).textContent = v || '—';
+                put('gdCompany', d.company); put('gdDate', d.date); put('gdType', d.type);
+                put('gdContact', d.contact); put('gdService', d.service); put('gdEffective', d.effective);
+                put('gdResult', d.result); put('gdComment', d.comment); put('gdNext', d.next);
+                put('gdNextDate', d.nextdate); put('gdState', d.state);
+                const st = document.getElementById('gdState');
+                st.className = 'gurkas-status ' + (d.stateclass || 'gurkas-status-neutral');
+            }));
+        })();
+    </script>
+</div>

@@ -1,4 +1,4 @@
-﻿@model SistGurkas.Models.Acceso.Usuario;
+@model SistGurkas.Models.Acceso.LoginViewModel;
 @{
     Layout = null;
 }
@@ -69,11 +69,21 @@
             align-items: center;
             justify-content: flex-end;
             padding: 40px 6.5%;
+            background-color: #0b1725;
             background-image: url('@Url.Content("~/assets/media/gurkas/fondo_gurkas.png")');
             background-size: cover;
             background-position: center center;
             background-repeat: no-repeat;
             overflow: hidden;
+        }
+
+        .gurkas-login-page::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            background: linear-gradient(90deg, rgba(4, 12, 22, .12), rgba(4, 12, 22, .08) 48%, rgba(4, 12, 22, .16));
         }
 
 
@@ -861,7 +871,6 @@
 
     <main class="gurkas-login-page">
 
-
         <!-- =========================================================
              TEXTO CORPORATIVO
         ========================================================== -->
@@ -932,7 +941,9 @@
                       id="sign_in_form">
 
                     @Html.AntiForgeryToken()
-
+                    @if (!ViewData.ModelState.IsValid) { <div class="alert alert-danger mb-4">@Html.ValidationSummary(false, "", new { @class = "mb-0" })</div> }
+                    @if (TempData["BootstrapSuccess"] is string bootstrapMsg) { <div class="alert alert-success mt-3">@bootstrapMsg</div> }
+                    @if (ViewBag.BootstrapDisponible == true) { <div class="text-center mt-3"><a class="text-danger fw-semibold" asp-controller="Acceso" asp-action="Bootstrap">Crear primer Administrador ERP</a></div> }
 
                     <!-- =================================================
                          USUARIO
@@ -972,7 +983,7 @@
                             </span>
 
 
-                            <input name="usuario"
+                            <input name="Usuario"
                                    type="text"
                                    autocomplete="username"
                                    placeholder="Ingresa tu usuario o correo electrónico" />
@@ -1035,7 +1046,7 @@
 
 
                             <input id="passwordInput"
-                                   name="user_password"
+                                   name="Clave"
                                    type="password"
                                    autocomplete="current-password"
                                    placeholder="Ingresa tu contraseña" />

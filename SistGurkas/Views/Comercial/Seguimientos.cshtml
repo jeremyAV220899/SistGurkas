@@ -1,0 +1,151 @@
+@model List<SistGurkas.Models.Comercial.CompromisoAgendaKAM>
+@{
+    ViewData["Title"] = "Agenda y Seguimientos";
+    var kam = (string?)ViewBag.Kam ?? "";
+    var tipo = (string?)ViewBag.Tipo ?? "TODOS";
+    var activos = Model.Where(x => x.Estado == "PENDIENTE" || x.Estado == "REPROGRAMADO").ToList();
+    var vencidos = activos.Count(x => x.FechaCompromiso.HasValue && x.FechaCompromiso.Value.Date < DateTime.Today);
+    var hoy = activos.Count(x => x.FechaCompromiso.HasValue && x.FechaCompromiso.Value.Date == DateTime.Today);
+    var proximos = activos.Count(x => x.FechaCompromiso.HasValue && x.FechaCompromiso.Value.Date > DateTime.Today);
+}
+
+<div class="mb-6 d-flex flex-wrap justify-content-between align-items-center">
+    <div>
+        <div class="text-primary fw-bold fs-7 mb-1">COMERCIAL PRIVADAS / OPERACIÓN</div>
+        <h1 class="fs-2x fw-bold mb-1">Agenda y Seguimientos</h1>
+        <div class="text-muted">Control de compromisos, cumplimiento y reprogramaciones.</div>
+    </div>
+    <a asp-action="Index" asp-route-kam="@kam" class="btn btn-light-primary">← Mi Gestión</a>
+</div>
+
+<div class="row g-4 mb-6">
+    <div class="col-md-3"><div class="card card-bordered h-100"><div class="card-body py-4"><div class="text-muted">Compromisos mostrados</div><div class="fs-2 fw-bold">@Model.Count</div><small class="text-muted">Según filtro seleccionado</small></div></div></div>
+    <div class="col-md-3"><div class="card card-bordered h-100"><div class="card-body py-4"><div class="text-muted">Vencidos</div><div class="fs-2 fw-bold text-danger">@vencidos</div><small class="text-muted">Requieren atención</small></div></div></div>
+    <div class="col-md-3"><div class="card card-bordered h-100"><div class="card-body py-4"><div class="text-muted">Para hoy</div><div class="fs-2 fw-bold text-success">@hoy</div><small class="text-muted">Acciones del día</small></div></div></div>
+    <div class="col-md-3"><div class="card card-bordered h-100"><div class="card-body py-4"><div class="text-muted">Próximos</div><div class="fs-2 fw-bold text-warning">@proximos</div><small class="text-muted">Fechas futuras</small></div></div></div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title">Compromisos comerciales</h3>
+            <div class="text-muted fs-7">Incluye actividades de prospectos y gestiones de campo.</div>
+        </div>
+        <div class="card-toolbar"><span class="badge badge-light">@Model.Count registros</span></div>
+    </div>
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 mb-5">
+            @foreach (var filtro in new[] { (Clave: "TODOS", Texto: "Todos"), (Clave: "VENCIDOS", Texto: "Vencidos"), (Clave: "HOY", Texto: "Hoy"), (Clave: "PROXIMOS", Texto: "Próximos"), (Clave: "CANCELADOS", Texto: "Cancelados"), (Clave: "CUMPLIDOS", Texto: "Cumplidos") })
+            {
+                <a asp-action="Seguimientos" asp-route-kam="@kam" asp-route-tipo="@filtro.Clave" class="btn btn-sm @(tipo == filtro.Clave ? "btn-primary" : "btn-light")">@filtro.Texto</a>
+            }
+        </div>
+        <div class="table-responsive">
+            <table class="table table-row-dashed table-row-gray-300 align-middle gy-3">
+                <thead><tr><th>Fecha compromiso</th><th>Empresa / contacto</th><th>Acción pendiente</th><th>Origen / actividad</th><th>Resultado</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr><td colspan="7" class="text-center text-muted py-10">No hay compromisos para este filtro.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var a in Model)
+                        {
+                            var pendiente = a.Estado == "PENDIENTE" || a.Estado == "REPROGRAMADO";
+                            var vencido = pendiente && a.FechaCompromiso.HasValue && a.FechaCompromiso.Value.Date < DateTime.Today;
+                            var modalKey = $"{a.Origen}_{a.IdOrigen}";
+                            <tr>
+                                <td class="fw-semibold @(vencido ? "text-danger" : "")">@(a.FechaCompromiso?.ToString("dd/MM/yyyy HH:mm") ?? "—")</td>
+                                <td><div class="fw-bold">@a.Empresa</div><small class="text-muted">@a.Contacto</small></td>
+                                <td>@a.Accion</td>
+                                <td><span class="badge badge-light">@a.Origen</span><div class="text-muted fs-7">@a.TipoActividad</div></td>
+                                <td class="min-w-200px">@a.Resultado</td>
+                                <td><span class="badge @(a.Estado == "CANCELADO" ? "badge-light-danger" : a.Estado == "CUMPLIDO" ? "badge-light-success" : a.Estado == "REPROGRAMADO" ? "badge-light-info" : vencido ? "badge-light-danger" : "badge-light-warning")">@(vencido ? "VENCIDO" : a.Estado)</span></td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-light-info me-1 btn-detalle-compromiso" data-kam="@kam" data-origen="@a.Origen" data-id="@a.IdOrigen">Detalle</button>
+                                    @if (pendiente)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-light-success me-1" data-bs-toggle="modal" data-bs-target="#cumplir_@modalKey">Cumplir</button>
+                                        <button type="button" class="btn btn-sm btn-light-primary me-1" data-bs-toggle="modal" data-bs-target="#reprog_@modalKey">Reprogramar</button>
+                                        <button type="button" class="btn btn-sm btn-light-danger" data-bs-toggle="modal" data-bs-target="#cancel_@modalKey">Cancelar</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@* Los modales se renderizan fuera de la tabla para evitar HTML inválido y errores Razor. *@
+@foreach (var a in Model.Where(x => x.Estado == "PENDIENTE" || x.Estado == "REPROGRAMADO"))
+{
+    var modalKey = $"{a.Origen}_{a.IdOrigen}";
+    <div class="modal fade" id="cumplir_@modalKey" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog"><div class="modal-content">
+            <form asp-action="CumplirCompromiso" method="post">
+                <div class="modal-header"><h3 class="modal-title">Marcar cumplido</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+                <div class="modal-body">
+                    <input type="hidden" name="Kam" value="@kam" /><input type="hidden" name="Origen" value="@a.Origen" /><input type="hidden" name="IdOrigen" value="@a.IdOrigen" />
+                    <div class="mb-3"><strong>@a.Empresa</strong><div class="text-muted">@a.Accion</div></div>
+                    <label class="form-label">Nota de cierre (opcional)</label><textarea name="Nota" class="form-control" rows="3" placeholder="Resultado del compromiso"></textarea>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Volver</button><button class="btn btn-success" type="submit">Confirmar cumplimiento</button></div>
+            </form>
+        </div></div>
+    </div>
+
+    <div class="modal fade" id="reprog_@modalKey" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog"><div class="modal-content">
+            <form asp-action="ReprogramarCompromiso" method="post">
+                <div class="modal-header"><h3 class="modal-title">Reprogramar compromiso</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+                <div class="modal-body">
+                    <input type="hidden" name="Kam" value="@kam" /><input type="hidden" name="Origen" value="@a.Origen" /><input type="hidden" name="IdOrigen" value="@a.IdOrigen" />
+                    <div class="mb-3"><strong>@a.Empresa</strong><div class="text-muted">Compromiso actual: @(a.FechaCompromiso?.ToString("dd/MM/yyyy HH:mm") ?? "—")</div></div>
+                    <label class="form-label">Nueva fecha y hora</label><input type="datetime-local" name="NuevaFecha" class="form-control" required />
+                    <label class="form-label mt-3">Nueva acción (opcional)</label><input name="NuevaAccion" class="form-control" value="@a.Accion" />
+                    <label class="form-label mt-3">Nota</label><textarea name="Nota" class="form-control" rows="2"></textarea>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Volver</button><button class="btn btn-primary" type="submit">Guardar nueva fecha</button></div>
+            </form>
+        </div></div>
+    </div>
+
+    <div class="modal fade" id="cancel_@modalKey" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog"><div class="modal-content">
+            <form asp-action="CancelarCompromiso" method="post">
+                <div class="modal-header"><h3 class="modal-title">Cancelar compromiso</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+                <div class="modal-body">
+                    <input type="hidden" name="Kam" value="@kam" /><input type="hidden" name="Origen" value="@a.Origen" /><input type="hidden" name="IdOrigen" value="@a.IdOrigen" />
+                    <div class="mb-3"><strong>@a.Empresa</strong><div class="text-muted">@a.Accion</div></div>
+                    <label class="form-label required">Motivo</label>
+                    <select name="Motivo" class="form-select" required><option value="">Seleccione motivo</option><option value="CLIENTE_CANCELÓ">Cliente canceló</option><option value="NO_SE_PUDO_REALIZAR">No se pudo realizar</option><option value="REPROGRAMARÁ">Se reprogramará</option><option value="OTRO">Otro</option></select>
+                    <label class="form-label mt-3">Detalle (opcional)</label><textarea name="Nota" class="form-control" rows="3"></textarea>
+                    <div class="alert alert-warning mt-3 mb-0">Se cancelará el compromiso, pero la gestión comercial original no se eliminará.</div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Volver</button><button class="btn btn-danger" type="submit">Confirmar cancelación</button></div>
+            </form>
+        </div></div>
+    </div>
+}
+
+<div class="modal fade" id="modalDetalleCompromiso" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h3 class="modal-title">Detalle y trazabilidad del compromiso</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body" id="detalleCompromisoBody"><div class="text-center py-8"><span class="spinner-border"></span></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button></div></div></div></div>
+<script>
+(function(){
+ const modalEl=document.getElementById('modalDetalleCompromiso'); if(!modalEl)return;
+ const body=document.getElementById('detalleCompromisoBody'); const modal=bootstrap.Modal.getOrCreateInstance(modalEl);
+ const esc=(v)=>{const d=document.createElement('div');d.textContent=v==null?'—':String(v);return d.innerHTML;};
+ const dt=(v)=>v?new Date(v).toLocaleString('es-PE'):'—';
+ document.querySelectorAll('.btn-detalle-compromiso').forEach(btn=>btn.addEventListener('click',async()=>{
+  body.innerHTML='<div class="text-center py-8"><span class="spinner-border"></span><div class="text-muted mt-3">Cargando detalle...</div></div>';modal.show();
+  try{const url='@Url.Action("DetalleCompromiso","Comercial")'+'?kam='+encodeURIComponent(btn.dataset.kam)+'&origen='+encodeURIComponent(btn.dataset.origen)+'&idOrigen='+encodeURIComponent(btn.dataset.id);const resp=await fetch(url);if(!resp.ok)throw new Error('No se pudo consultar el detalle.');const data=await resp.json();const c=data.compromiso;const h=data.historial||[];
+   let html='<div class="row g-4 mb-5"><div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted fs-7">Empresa</div><div class="fw-bold">'+esc(c.empresa)+'</div><div class="text-muted mt-2">Contacto: '+esc(c.contacto)+'</div></div></div><div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted fs-7">Estado</div><div class="fw-bold">'+esc(c.estado)+'</div><div class="text-muted mt-2">Origen: '+esc(c.origen)+' / '+esc(c.tipoActividad)+'</div></div></div></div>';
+   html+='<div class="row g-4 mb-5"><div class="col-md-6"><h5>Compromiso original</h5><div><b>Fecha:</b> '+esc(dt(c.fechaOriginal))+'</div><div><b>Acción:</b> '+esc(c.accionOriginal)+'</div></div><div class="col-md-6"><h5>Compromiso actual</h5><div><b>Fecha:</b> '+esc(dt(c.fechaCompromiso))+'</div><div><b>Acción:</b> '+esc(c.accion)+'</div></div></div><div class="mb-4"><h5>Resultado de la gestión origen</h5><div class="border rounded p-3">'+esc(c.resultado)+'</div></div>';
+   if(c.motivoCancelacion)html+='<div class="alert alert-danger"><h5>Motivo de cancelación</h5>'+esc(c.motivoCancelacion)+'</div>';if(c.nota)html+='<div class="alert alert-light"><h5>Nota</h5>'+esc(c.nota)+'</div>';
+   html+='<hr/><h5 class="mb-3">Historial de cambios</h5>';if(!h.length)html+='<div class="text-muted">No hay cambios registrados todavía.</div>';else{html+='<div class="table-responsive"><table class="table table-row-dashed"><thead><tr><th>Fecha</th><th>Acción</th><th>Estado</th><th>Fecha anterior</th><th>Fecha nueva</th><th>Motivo / Nota</th><th>Autor</th></tr></thead><tbody>';h.forEach(x=>{html+='<tr><td>'+esc(dt(x.fechaRegistro))+'</td><td>'+esc(x.accion)+'</td><td>'+esc((x.estadoAnterior||'—')+' → '+x.estadoNuevo)+'</td><td>'+esc(dt(x.fechaAnterior))+'</td><td>'+esc(dt(x.fechaNueva))+'</td><td>'+esc((x.motivo||'')+(x.nota?' · '+x.nota:''))+'</td><td>'+esc(x.autor)+'</td></tr>';});html+='</tbody></table></div>'; }body.innerHTML=html;
+  }catch(e){body.innerHTML='<div class="alert alert-danger">'+esc(e.message)+'</div>';}}));
+})();
+</script>

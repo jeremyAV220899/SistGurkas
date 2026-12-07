@@ -1,52 +1,43 @@
-﻿namespace SistGurkas.Models.Comercial;
+using System.Text.Json.Serialization;
 
-public sealed class AnalisisTdrIa
+namespace SistGurkas.Models.Comercial;
+
+public class AnalisisTdrIa
 {
     public string ResumenEjecutivo { get; set; } = "";
-    public int PersonalTotal
-    {
-        get; set;
-    }
-    public int Armados
-    {
-        get; set;
-    }
-    public int Simples
-    {
-        get; set;
-    }
-    public int SedesDetectadas
-    {
-        get; set;
-    }
-    public List<PersonalTdrIa> Personal { get; set; } = [];
-    public List<ItemTdrIa> Requisitos { get; set; } = [];
-    public List<ItemTdrIa> Recursos { get; set; } = [];
-    public List<PenalidadTdrIa> Penalidades { get; set; } = [];
-    public List<SedeTdrIa> Sedes { get; set; } = [];
-    public bool ComplementoContractualProcesado
-    {
-        get; set;
-    }
+    public int PersonalTotal { get; set; }
+    public int Armados { get; set; }
+    public int Simples { get; set; }
+    public int SedesDetectadas { get; set; }
+    public List<PersonalTdrIa> Personal { get; set; } = new();
+    public List<RequisitoTdrIa> Requisitos { get; set; } = new();
+    public List<RecursoTdrIa> Recursos { get; set; } = new();
+    public List<PenalidadTdrIa> Penalidades { get; set; } = new();
+    public List<SedeTdrIa> Sedes { get; set; } = new();
 }
-public sealed class PersonalTdrIa
+
+public class PersonalTdrIa
 {
     public string PuestoPerfil { get; set; } = "";
-    public int Cantidad
-    {
-        get; set;
-    }
+    public int Cantidad { get; set; }
     public string Modalidad { get; set; } = "";
     public string Horario { get; set; } = "";
     public string Fuente { get; set; } = "";
 }
-public sealed class ItemTdrIa
+
+public class RequisitoTdrIa
 {
     public string Descripcion { get; set; } = "";
     public string Fuente { get; set; } = "";
 }
 
-public sealed class PenalidadTdrIa
+public class RecursoTdrIa
+{
+    public string Descripcion { get; set; } = "";
+    public string Fuente { get; set; } = "";
+}
+
+public class PenalidadTdrIa
 {
     public string Incumplimiento { get; set; } = "";
     public string Penalidad { get; set; } = "";
@@ -55,25 +46,16 @@ public sealed class PenalidadTdrIa
     public string Fuente { get; set; } = "";
 }
 
-public sealed class SedeTdrIa
+public class SedeTdrIa
 {
     public string Nombre { get; set; } = "";
     public string Direccion { get; set; } = "";
     public string Distrito { get; set; } = "";
     public string Provincia { get; set; } = "";
     public string Departamento { get; set; } = "";
-    public int CantidadPersonal
-    {
-        get; set;
-    }
-    public int Armados
-    {
-        get; set;
-    }
-    public int Simples
-    {
-        get; set;
-    }
+    public int CantidadPersonal { get; set; }
+    public int Armados { get; set; }
+    public int Simples { get; set; }
     public string Horario { get; set; } = "";
     public string Contacto { get; set; } = "";
     public string Celular { get; set; } = "";
@@ -82,12 +64,9 @@ public sealed class SedeTdrIa
     public string Fuente { get; set; } = "";
 }
 
-public sealed class RespuestaTdrIa
+public class RespuestaTdrIa
 {
     public string Respuesta { get; set; } = "";
     public string Fuente { get; set; } = "";
-    public bool TieneEvidencia
-    {
-        get; set;
-    }
+    public bool TieneEvidencia { get; set; }
 }

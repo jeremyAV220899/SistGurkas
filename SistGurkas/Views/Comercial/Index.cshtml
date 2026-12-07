@@ -1,0 +1,107 @@
+@using SistGurkas.Models.Comercial
+@{
+    ViewData["Title"] = "Mi Gestión KAM";
+    var resumen = (ResumenGestionKAM)ViewBag.Resumen;
+    var pendientes = (List<ActividadKAM>)ViewBag.Seguimientos;
+    var prospects = (List<ProspectoKAM>)ViewBag.Prospectos;
+    var gestionesHoy = (List<ActividadKAM>)(ViewBag.GestionesHoy ?? new List<ActividadKAM>());
+    string kam = (string)ViewBag.Kam;
+}
+<div class="gurkas-page-content gurkas-kam-page">
+    <div class="gurkas-page-header">
+        <div>
+            <div class="gurkas-eyebrow">COMERCIAL PRIVADAS / OPERACIÓN DIARIA</div>
+            <h1 class="gurkas-page-title">Mi Gestión</h1>
+            <p class="gurkas-page-subtitle">Tu bitácora comercial. Registra lo que hiciste y organiza el siguiente paso.</p>
+        </div>
+        <div class="gurkas-header-actions">
+            <a asp-action="Prospectos" asp-route-kam="@kam" class="btn gurkas-btn-secondary">Mi cartera</a>
+            <a asp-action="Gestiones" asp-route-kam="@kam" class="btn gurkas-btn-secondary">Historial</a>
+            <button type="button" class="btn gurkas-btn-primary" data-bs-toggle="modal" data-bs-target="#modalRegistrarGestion"><i class="ki-duotone ki-plus fs-2"></i> Registrar actividad</button>
+        </div>
+    </div>
+    @if (TempData["Exito"] != null) { <div class="alert alert-success">@TempData["Exito"]</div> }
+    @if (TempData["Error"] != null) { <div class="alert alert-danger">@TempData["Error"]</div> }
+
+    <div class="gurkas-kpi-strip mb-5">
+        <div class="gurkas-kpi-item"><span class="gurkas-kpi-label">Gestiones hoy</span><strong>@resumen.GestionesHoy</strong><small>Actividades registradas</small></div>
+        <div class="gurkas-kpi-item gurkas-kpi-success"><span class="gurkas-kpi-label">Contactos efectivos</span><strong>@resumen.ContactosEfectivos</strong><small>Contacto con interlocutor</small></div>
+        <a class="gurkas-kpi-item gurkas-kpi-warning gurkas-kpi-link" asp-action="Seguimientos" asp-route-kam="@kam" asp-route-tipo="HOY"><span class="gurkas-kpi-label">Seguimientos hoy</span><strong>@resumen.SeguimientosHoy</strong><small>Ver agenda de hoy →</small></a>
+        <a class="gurkas-kpi-item gurkas-kpi-danger gurkas-kpi-link" asp-action="Seguimientos" asp-route-kam="@kam" asp-route-tipo="VENCIDOS"><span class="gurkas-kpi-label">Seguimientos vencidos</span><strong>@resumen.SeguimientosVencidos</strong><small>Revisar pendientes →</small></a>
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-xl-8">
+            <section class="gurkas-panel">
+                <div class="gurkas-panel-header"><div><h2>Bitácora de hoy</h2><p>Actividades registradas en el día, en orden cronológico.</p></div><span class="gurkas-count">@gestionesHoy.Count actividades</span></div>
+                <div class="gurkas-panel-body">
+                    @if (!gestionesHoy.Any()) {
+                        <div class="gurkas-empty-state"><div class="gurkas-empty-icon"><i class="ki-duotone ki-notepad fs-2x"></i></div><strong>Aún no registras actividades de hoy</strong><p>Cuando hagas una visita, llamada, reunión o prospección, regístrala aquí.</p><button type="button" class="btn gurkas-btn-primary" data-bs-toggle="modal" data-bs-target="#modalRegistrarGestion">Registrar mi primera actividad</button></div>
+                    } else {
+                        <div class="gurkas-activity-list">
+                        @foreach (var a in gestionesHoy.OrderByDescending(x => x.FechaHora)) {
+                            <article class="gurkas-activity-row"><div class="gurkas-activity-time">@a.FechaHora.ToString("HH:mm")</div><div class="gurkas-activity-mark"></div><div class="gurkas-activity-content"><div class="gurkas-activity-top"><strong>@a.Empresa</strong><span class="gurkas-status gurkas-status-neutral">@a.Tipo</span></div><p class="gurkas-activity-result">@a.Resultado</p>@if(!string.IsNullOrWhiteSpace(a.Comentario)){<p class="gurkas-activity-note">@a.Comentario</p>}<div class="gurkas-activity-meta">@(a.ContactoEfectivo ? "Contacto efectivo" : "Sin contacto efectivo")@if(!string.IsNullOrWhiteSpace(a.ProximaAccion)){<span> · Próximo paso: @a.ProximaAccion</span>}</div></div></article>
+                        }
+                        </div>
+                    }
+                </div>
+                <div class="gurkas-panel-footer"><a asp-action="Gestiones" asp-route-kam="@kam">Ver historial completo →</a></div>
+            </section>
+        </div>
+        <div class="col-xl-4">
+            <section class="gurkas-panel mb-4">
+                <div class="gurkas-panel-header"><div><h2>Agenda y compromisos</h2><p>Lo que debes atender próximamente.</p></div><a asp-action="Seguimientos" asp-route-kam="@kam" class="gurkas-text-link">Ver agenda</a></div>
+                <div class="gurkas-panel-body">
+                    @if (!pendientes.Any()) { <div class="gurkas-empty-inline">No tienes compromisos próximos. Registra una próxima acción desde una actividad.</div> }
+                    @foreach (var s in pendientes.OrderBy(x => x.FechaProximaAccion).Take(5)) {
+                        <div class="gurkas-agenda-item"><div class="gurkas-agenda-date @(s.FechaProximaAccion < DateTime.Today ? "is-overdue" : "")"><strong>@s.FechaProximaAccion?.ToString("dd")</strong><small>@s.FechaProximaAccion?.ToString("MMM")</small></div><div class="gurkas-agenda-detail"><strong>@s.Empresa</strong><p>@s.ProximaAccion</p><small>@s.FechaProximaAccion?.ToString("ddd · HH:mm")</small></div></div>
+                    }
+                </div>
+            </section>
+            <section class="gurkas-panel">
+                <div class="gurkas-panel-header"><div><h2>Mi pipeline</h2><p>Oportunidades en curso.</p></div><a asp-action="Oportunidades" asp-route-kam="@kam" class="gurkas-text-link">Abrir funnel</a></div>
+                <div class="gurkas-panel-body"><div class="gurkas-pipeline-summary"><div><span>Oportunidades activas</span><strong>@resumen.OportunidadesActivas</strong></div><div><span>Facturación estimada</span><strong>S/ @resumen.FacturacionEstimadaActiva.ToString("N2")</strong></div></div><a asp-action="Oportunidades" asp-route-kam="@kam" class="btn gurkas-btn-secondary w-100 mt-3">Ver oportunidades</a></div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalRegistrarGestion" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl"><div class="modal-content gurkas-modal">
+        <div class="modal-header"><div><div class="gurkas-eyebrow">BITÁCORA COMERCIAL</div><h2 class="modal-title">Registrar actividad</h2><p class="gurkas-page-subtitle mb-0">Registra la acción realizada. La empresa puede ser nueva.</p></div><button type="button" class="btn btn-icon btn-sm btn-light" data-bs-dismiss="modal" aria-label="Cerrar"><i class="ki-duotone ki-cross fs-2"></i></button></div>
+        <form asp-action="RegistrarGestionCampo" method="post"><div class="modal-body"><input type="hidden" name="Autor" value="@kam" />
+            <div class="gurkas-form-grid">
+                <div class="gurkas-form-field span-8"><label class="required">Empresa visitada / contactada</label><input name="Empresa" required maxlength="200" class="form-control" placeholder="Nombre de empresa o establecimiento" /></div>
+                <div class="gurkas-form-field span-4"><label>RUC (opcional)</label><input name="Ruc" maxlength="11" class="form-control" placeholder="11 dígitos" /></div>
+                <div class="gurkas-form-field span-6"><label>Tipo de actividad</label><select name="Tipo" id="tipoGestionCampo" class="form-select"><option>Visita de campo</option><option>Llamada</option><option>Correo</option><option>WhatsApp</option><option>Reunión</option><option>Prospección</option><option>LinkedIn</option><option>Seguimiento</option><option>Cotización</option><option>Otro</option></select></div>
+                <div class="gurkas-form-field span-6"><label>Fecha y hora</label><input name="FechaHora" type="datetime-local" class="form-control" value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" /></div>
+                <div class="gurkas-form-field span-6"><label>Contacto (si lo conoces)</label><input name="Contacto" class="form-control" placeholder="Nombre / cargo" /></div>
+                <div class="gurkas-form-field span-6"><label>Servicio ofrecido</label><select name="ServicioOfrecido" class="form-select"><option value="">Seleccionar servicio</option><option value="Vigilancia">Vigilancia</option><option value="AVP">AVP</option><option value="Otro">Otro</option></select></div>
+                <div id="camposCotizacion" class="gurkas-form-grid span-12" hidden>
+                    <div class="gurkas-form-field span-12"><strong>Datos de la oportunidad comercial</strong><small class="text-muted d-block">Se registrará automáticamente en Oportunidades / Funnel.</small></div>
+                    <div class="gurkas-form-field span-4"><label class="required">Puestos estimados</label><input name="PuestosEstimados" type="number" min="1" step="1" class="form-control campo-cotizacion" /></div>
+                    <div class="gurkas-form-field span-4"><label class="required">Monto mensual cotizado (S/)</label><input name="FacturacionMensualEstimada" type="number" min="0.01" step="0.01" class="form-control campo-cotizacion" /></div>
+                    <div class="gurkas-form-field span-4"><label class="required">Probabilidad de éxito (%)</label><input name="ProbabilidadCierre" type="number" min="0" max="100" step="1" class="form-control campo-cotizacion" /></div>
+                    <div class="gurkas-form-field span-6"><label>Fecha estimada de decisión</label><input name="FechaDecisionEstimada" type="date" class="form-control" /></div>
+                </div>
+                <div class="gurkas-form-field span-12"><label class="required">Resultado</label><textarea name="Resultado" required maxlength="500" rows="3" class="form-control" placeholder="Qué hiciste, qué respuesta obtuviste y qué quedó acordado"></textarea></div>
+                <div class="gurkas-form-field span-12"><label>Comentario adicional</label><textarea name="Comentario" rows="2" class="form-control" placeholder="Detalle que conviene recordar"></textarea></div>
+                <div class="gurkas-form-field span-6"><label>¿Contacto efectivo?</label><select name="ContactoEfectivo" class="form-select"><option value="false">No</option><option value="true">Sí</option></select></div>
+                <div class="gurkas-form-field span-6"><label>Próxima acción</label><input name="ProximaAccion" class="form-control" placeholder="Enviar información, volver, llamar…" /></div>
+                <div class="gurkas-form-field span-6"><label>Fecha de seguimiento</label><input name="FechaProximaAccion" type="datetime-local" class="form-control" /></div>
+                <div class="gurkas-form-field span-6 gurkas-form-check"><label class="form-check"><input class="form-check-input" type="checkbox" name="CrearProspecto" value="true" /><span class="form-check-label">Agregar también a mi cartera de prospectos</span></label></div>
+            </div>
+        </div><div class="modal-footer"><button type="button" class="btn gurkas-btn-secondary" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn gurkas-btn-primary">Guardar actividad</button></div></form>
+    </div></div>
+</div>
+
+<script>
+(function(){
+ const tipo=document.getElementById('tipoGestionCampo');
+ const bloque=document.getElementById('camposCotizacion');
+ if(!tipo||!bloque)return;
+ const campos=bloque.querySelectorAll('.campo-cotizacion');
+ function actualizar(){const cot=tipo.value.toLowerCase()==='cotización'||tipo.value.toLowerCase()==='cotizacion';bloque.hidden=!cot;campos.forEach(x=>{x.required=cot;if(!cot)x.value='';});}
+ tipo.addEventListener('change',actualizar);actualizar();
+})();
+</script>
