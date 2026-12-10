@@ -1,0 +1,344 @@
+@using System.Linq
+@using SistGurkas.Models.Configuracion.Reclutamiento
+@model CatalogosConfiguracionViewModel
+@{ ViewData["Title"] = "Áreas";
+ var registros=Model.Areas.Where(x=>(string.IsNullOrEmpty(Model.Buscar)||(x.CodArea+" "+x.NombreArea).Contains(Model.Buscar,System.StringComparison.OrdinalIgnoreCase))&&(Model.Estado=="todos"||(Model.Estado=="activo"?x.Activo:!x.Activo))).ToList();
+}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-4 mb-6">
+ <div><h1 class="fw-bold text-gray-900 mb-1">Áreas</h1><div class="text-muted">Administra las áreas organizacionales.</div></div>
+ <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalEditar"><i class="ki-duotone ki-plus fs-2"></i> Nueva área</button>
+</div>
+@if (TempData["Exito"] != null) { <div class="alert alert-success" role="status">@TempData["Exito"]</div> }
+@if (TempData["Error"] != null) { <div class="alert alert-danger" role="alert">@TempData["Error"]</div> }
+<div id="catalogoIndicadores" class="row g-4 mb-5">
+@foreach(var k in new[]{("Total de áreas",Model.Areas.Count,"primary"),("Activas",Model.Areas.Count(x=>x.Activo),"success"),("Inactivas",Model.Areas.Count(x=>!x.Activo),"secondary")}) {
+ <div class="col-12 col-md-4"><div class="card h-100 border border-gray-200"><div class="card-body p-5"><div class="text-gray-600 fw-semibold">@k.Item1</div><div class="fs-2hx fw-bold text-@k.Item3">@k.Item2</div></div></div></div>
+}
+</div>
+<div class="card mb-5"><div class="card-body py-4"><form method="get" action="@Url.Action("Index","Areas")" class="row g-3 align-items-end">
+ <div class="col-md-5"><label class="form-label">Buscar</label><input name="buscar" value="@Model.Buscar" class="form-control form-control-solid" placeholder="Código o nombre" /></div>
+ 
+ <div class="col-md-3"><label class="form-label">Estado</label><select name="estado" class="form-select form-select-solid"><option value="todos" selected="@(Model.Estado=="todos")">Todos</option><option value="activo" selected="@(Model.Estado=="activo")">Activo</option><option value="inactivo" selected="@(Model.Estado=="inactivo")">Inactivo</option></select></div>
+ <div class="col-md-1"><button class="btn btn-light-primary" type="submit">Filtrar</button></div>
+</form></div></div>
+<div class="card"><div class="card-body py-4"><div class="table-responsive"><table id="tablaCatalogo" class="table align-middle table-row-dashed fs-6 gy-4"><thead><tr class="text-start text-gray-500 fw-bold fs-7 text-uppercase"><th>Código</th><th>Nombre</th> <th>Puestos</th> <th>Estado general</th><th>Reclutamiento</th> <th>Acciones</th></tr></thead><tbody>
+@foreach(var r in registros) {
+ <tr data-catalogo-registro><td class="fw-semibold">@r.CodArea</td><td class="fw-bold text-gray-800">@r.NombreArea</td> <td><button type="button" class="btn btn-sm btn-light-primary" data-bs-toggle="modal" data-bs-target="#modalPuestosArea" data-area-id="@r.IdArea" data-area-nombre="@r.NombreArea" aria-label="Ver puestos de @r.NombreArea"><i class="ki-outline ki-eye fs-5"></i> @r.TotalPuestos</button></td>
+ <td><span class="badge badge-light-@(r.Activo?"success":"secondary")">@(r.Activo?"Activo":"Inactivo")</span></td>
+ <td><div><form method="post" action="@Url.Action("Reclutamiento","Areas")" class="d-inline" data-confirmar-desactivacion="reclutamiento" data-entidad="esta área">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.IdArea"/><input type="hidden" name="valor" value="@(!r.Disponible?"true":"false")"/><label class="form-check form-switch form-check-custom form-check-solid d-inline-flex align-items-center gap-2 mb-0"><input class="form-check-input h-20px w-35px" type="checkbox" role="switch" checked="@(r.Disponible)" disabled="@(!r.Activo)" aria-label="Habilitar para reclutamiento" onchange="this.form.requestSubmit()" /><span class="form-check-label text-gray-700 fs-7 fw-semibold ms-0">@(r.Disponible ? "Habilitado" : "Deshabilitado")</span></label></form></div></td>
+ <td class="text-nowrap"><button type="button" class="btn btn-sm btn-light-primary me-2" data-bs-toggle="modal" data-bs-target="#modalEditar" data-id="@r.IdArea" data-codigo="@r.CodArea" data-nombre="@r.NombreArea" >Editar</button><form method="post" action="@Url.Action("Estado","Areas")" class="d-inline" data-confirmar-desactivacion="general" data-entidad="esta área">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.IdArea"/><input type="hidden" name="valor" value="@(!r.Activo?"true":"false")"/><button type="submit" class="btn btn-sm btn-light-@(r.Activo?"danger":"success")">@(r.Activo?"Desactivar":"Activar")</button></form></td>
+ </tr>
+}
+@if(registros.Count==0){<tr><td colspan="6" class="text-center text-muted py-8">No se encontraron registros.</td></tr>}
+</tbody></table></div><div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4" data-catalogo-paginacion>
+ <div class="d-flex align-items-center gap-2">
+  <label class="text-muted fs-7" for="catalogoTamPagina">Mostrar</label>
+  <select id="catalogoTamPagina" class="form-select form-select-sm form-select-solid w-auto">
+   <option value="10" selected>10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option>
+  </select>
+  <span class="text-muted fs-7">registros</span>
+ </div>
+ <div id="catalogoInfoPagina" class="text-muted fs-7" aria-live="polite">Mostrando @registros.Count registros.</div>
+ <nav aria-label="Paginación de registros"><ul id="catalogoPaginas" class="pagination pagination-sm mb-0"></ul></nav>
+</div></div></div>
+
+<div class="modal fade" id="modalEditar" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="tituloModal"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+ <div class="modal-header"><h3 class="modal-title" id="tituloModal">Registrar área</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+ <form method="post" action="@Url.Action("Guardar","Areas")" id="formCatalogo">@Html.AntiForgeryToken()<div class="modal-body">
+ <input type="hidden" name="id" id="registroId" value="0"/>
+ <div class="mb-4"><label for="registroCodigo" class="form-label required">Código</label><input name="codigo" id="registroCodigo" class="form-control" maxlength="20" required /></div>
+ <div class="mb-4"><label for="registroNombre" class="form-label required">Nombre</label><input name="nombre" id="registroNombre" class="form-control" maxlength="150" required /></div>
+ </div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div></form>
+</div></div></div>
+<script>
+(function(){
+ const modal=document.getElementById('modalEditar');
+ modal.addEventListener('show.bs.modal',function(e){
+  const b=e.relatedTarget; const f=document.getElementById('formCatalogo'); f.reset();
+  const id=b?.dataset.id||'0'; document.getElementById('registroId').value=id;
+  document.getElementById('tituloModal').textContent=(id==='0'?'Registrar ':'Editar ')+'área';
+  document.getElementById('registroCodigo').value=b?.dataset.codigo||'';
+  document.getElementById('registroNombre').value=b?.dataset.nombre||'';
+  const area=document.getElementById('registroArea'); if(area){const actual=b?.dataset.area||''; Array.from(area.options).forEach(o=>o.disabled=o.dataset.activo==='false'&&o.value!==actual); area.value=actual;}
+ });
+})();
+</script>
+
+<script>
+(function () {
+    const tabla = document.getElementById('tablaCatalogo');
+    let filas = Array.from(tabla.querySelectorAll('tbody > tr[data-catalogo-registro]'));
+    const selector = document.getElementById('catalogoTamPagina');
+    const info = document.getElementById('catalogoInfoPagina');
+    const paginas = document.getElementById('catalogoPaginas');
+    let pagina = 1;
+    function boton(texto, destino, deshabilitado, activo, etiqueta) {
+        const li = document.createElement('li');
+        li.className = 'page-item' + (deshabilitado ? ' disabled' : '') + (activo ? ' active' : '');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'page-link';
+        b.textContent = texto;
+        b.disabled = deshabilitado;
+        b.setAttribute('aria-label', etiqueta);
+        if (activo) b.setAttribute('aria-current', 'page');
+        b.addEventListener('click', function () { pagina = destino; renderizar(); });
+        li.appendChild(b);
+        paginas.appendChild(li);
+    }
+    function renderizar() {
+        const cantidad = Number(selector.value);
+        const total = filas.length;
+        const maximo = Math.max(1, Math.ceil(total / cantidad));
+        pagina = Math.min(Math.max(1, pagina), maximo);
+        const inicio = (pagina - 1) * cantidad;
+        const fin = Math.min(inicio + cantidad, total);
+        filas.forEach(function (fila, i) { fila.classList.toggle('d-none', i < inicio || i >= fin); });
+        info.textContent = 'Mostrando ' + (total ? inicio + 1 : 0) + ' a ' + fin + ' de ' + total + ' registros.';
+        paginas.replaceChildren();
+        if (!total) return;
+        boton('«', 1, pagina === 1, false, 'Primera página');
+        boton('‹', pagina - 1, pagina === 1, false, 'Página anterior');
+        const desde = Math.max(1, Math.min(pagina - 2, maximo - 4));
+        const hasta = Math.min(maximo, desde + 4);
+        for (let i = desde; i <= hasta; i++) boton(String(i), i, false, i === pagina, 'Página ' + i);
+        boton('›', pagina + 1, pagina === maximo, false, 'Página siguiente');
+        boton('»', maximo, pagina === maximo, false, 'Última página');
+    }
+    selector.addEventListener('change', function () { pagina = 1; renderizar(); });
+    document.addEventListener('catalogo:actualizado', function () { filas = Array.from(tabla.querySelectorAll('tbody > tr[data-catalogo-registro]')); renderizar(); });
+    renderizar();
+})();
+</script>
+
+
+<!-- Consulta de puestos relacionados (V8) -->
+<div class="modal fade" id="modalPuestosArea" tabindex="-1" aria-labelledby="tituloPuestosArea" data-bs-backdrop="static" data-bs-keyboard="false">
+ <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><div><h3 class="modal-title" id="tituloPuestosArea">Puestos relacionados</h3><div class="text-muted mt-1" id="nombrePuestosArea"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+  <div class="modal-body">
+   <div class="row g-3 mb-5">
+    <div class="col-4"><div class="border rounded p-4"><div class="text-muted">Total de puestos</div><div class="fs-2hx fw-bold text-primary" id="puestosAreaTotal">0</div></div></div>
+    <div class="col-4"><div class="border rounded p-4"><div class="text-muted">Activos</div><div class="fs-2hx fw-bold text-success" id="puestosAreaActivos">0</div></div></div>
+    <div class="col-4"><div class="border rounded p-4"><div class="text-muted">Inactivos</div><div class="fs-2hx fw-bold text-danger" id="puestosAreaInactivos">0</div></div></div>
+   </div>
+   <div class="row g-3 mb-4">
+    <div class="col-md-8"><label for="puestosAreaBuscar" class="form-label">Buscar</label><input id="puestosAreaBuscar" type="search" class="form-control form-control-solid" placeholder="Código o nombre del puesto" /></div>
+    <div class="col-md-4"><label for="puestosAreaEstado" class="form-label">Estado general</label><select id="puestosAreaEstado" class="form-select form-select-solid"><option value="todos">Todos</option><option value="activo">Activos</option><option value="inactivo">Inactivos</option></select></div>
+   </div>
+   <div class="table-responsive"><table class="table align-middle table-row-dashed fs-6 gy-4"><thead><tr class="text-gray-500 fw-bold fs-7 text-uppercase"><th>Código</th><th>Nombre del puesto</th><th>Estado general</th><th>Reclutamiento</th></tr></thead><tbody id="puestosAreaFilas">
+   @foreach(var p in Model.Puestos) {
+    <tr class="d-none" data-puesto-area="@p.IdArea" data-puesto-activo="@(p.Activo ? "activo" : "inactivo")" data-puesto-busqueda="@(p.CodPuesto + " " + p.NombrePuesto)">
+     <td>@p.CodPuesto</td><td class="fw-semibold">@p.NombrePuesto</td>
+     <td><span class="badge badge-light-@(p.Activo ? "success" : "danger")">@(p.Activo ? "Activo" : "Inactivo")</span></td>
+     <td><span class="badge badge-light-@(p.Disponible ? "success" : "danger")">@(p.Disponible ? "Habilitado" : "Deshabilitado")</span></td>
+    </tr>
+   }
+   <tr id="puestosAreaVacio" class="d-none"><td colspan="4" class="text-center text-muted py-8">No se encontraron puestos.</td></tr>
+   </tbody></table></div>
+   <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4">
+    <div class="d-flex align-items-center gap-2"><label for="puestosAreaTam" class="text-muted fs-7">Mostrar</label><select id="puestosAreaTam" class="form-select form-select-sm form-select-solid w-auto"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select><span class="text-muted fs-7">registros</span></div>
+    <div id="puestosAreaInfo" class="text-muted fs-7" aria-live="polite"></div>
+    <nav aria-label="Paginación de puestos relacionados"><ul id="puestosAreaPaginas" class="pagination pagination-sm mb-0"></ul></nav>
+   </div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button></div>
+ </div></div>
+</div>
+<script>
+(function () {
+ const modal = document.getElementById('modalPuestosArea');
+ let filas = Array.from(document.querySelectorAll('#puestosAreaFilas > tr[data-puesto-area]'));
+ document.addEventListener('catalogo:actualizado', function () { filas = Array.from(document.querySelectorAll('#puestosAreaFilas > tr[data-puesto-area]')); renderizar(); });
+ const buscar = document.getElementById('puestosAreaBuscar');
+ const estado = document.getElementById('puestosAreaEstado');
+ const tam = document.getElementById('puestosAreaTam');
+ const paginas = document.getElementById('puestosAreaPaginas');
+ let area = '', pagina = 1;
+ function normalizar(v) { return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+ function boton(texto, destino, deshabilitado, activo, etiqueta) {
+  const li = document.createElement('li'); li.className = 'page-item' + (deshabilitado ? ' disabled' : '') + (activo ? ' active' : '');
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'page-link'; b.textContent = texto; b.disabled = deshabilitado; b.setAttribute('aria-label', etiqueta);
+  if (activo) b.setAttribute('aria-current', 'page');
+  b.addEventListener('click', function () { pagina = destino; renderizar(); }); li.appendChild(b); paginas.appendChild(li);
+ }
+ function renderizar() {
+  const relacionadas = filas.filter(f => f.dataset.puestoArea === area);
+  const activos = relacionadas.filter(f => f.dataset.puestoActivo === 'activo').length;
+  document.getElementById('puestosAreaTotal').textContent = relacionadas.length;
+  document.getElementById('puestosAreaActivos').textContent = activos;
+  document.getElementById('puestosAreaInactivos').textContent = relacionadas.length - activos;
+  const q = normalizar(buscar.value);
+  const filtradas = relacionadas.filter(f => (estado.value === 'todos' || f.dataset.puestoActivo === estado.value) && normalizar(f.dataset.puestoBusqueda).includes(q));
+  const total = filtradas.length, cantidad = Number(tam.value), maximo = Math.max(1, Math.ceil(total / cantidad));
+  pagina = Math.min(Math.max(1, pagina), maximo);
+  const inicio = (pagina - 1) * cantidad, fin = Math.min(inicio + cantidad, total);
+  filas.forEach(f => f.classList.add('d-none'));
+  filtradas.slice(inicio, fin).forEach(f => f.classList.remove('d-none'));
+  document.getElementById('puestosAreaVacio').classList.toggle('d-none', total !== 0);
+  document.getElementById('puestosAreaInfo').textContent = 'Mostrando ' + (total ? inicio + 1 : 0) + ' a ' + fin + ' de ' + total + ' registros.';
+  paginas.replaceChildren(); if (!total) return;
+  boton('«', 1, pagina === 1, false, 'Primera página'); boton('‹', pagina - 1, pagina === 1, false, 'Página anterior');
+  const desde = Math.max(1, Math.min(pagina - 2, maximo - 4));
+  for (let i = desde; i <= Math.min(maximo, desde + 4); i++) boton(String(i), i, false, i === pagina, 'Página ' + i);
+  boton('›', pagina + 1, pagina === maximo, false, 'Página siguiente'); boton('»', maximo, pagina === maximo, false, 'Última página');
+ }
+ modal.addEventListener('show.bs.modal', function(e) {
+  const b = e.relatedTarget; area = b ? b.dataset.areaId : '';
+  document.getElementById('nombrePuestosArea').textContent = b ? b.dataset.areaNombre : '';
+  buscar.value = ''; estado.value = 'todos'; tam.value = '10'; pagina = 1; renderizar();
+ });
+ buscar.addEventListener('input', function(){ pagina = 1; renderizar(); });
+ estado.addEventListener('change', function(){ pagina = 1; renderizar(); });
+ tam.addEventListener('change', function(){ pagina = 1; renderizar(); });
+})();
+</script>
+
+
+<!-- Confirmación de cambios de estado -->
+<div class="modal fade" id="modalConfirmarDesactivacion" tabindex="-1" aria-labelledby="tituloConfirmarDesactivacion" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" id="tituloConfirmarDesactivacion">Confirmar desactivación</h3>
+                <button type="button" class="btn btn-icon btn-sm btn-active-light-primary" data-bs-dismiss="modal" aria-label="Cerrar"><i class="ki-outline ki-cross fs-1"></i></button>
+            </div>
+            <div class="modal-body text-center py-8">
+                <i class="ki-outline ki-information-5 text-warning fs-3x mb-4"></i>
+                <h4 id="mensajeConfirmarDesactivacion" class="fw-semibold mb-3"></h4>
+                <p id="detalleConfirmarDesactivacion" class="text-gray-600 mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmarDesactivacion">Sí, desactivar</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    function initConfirmacionCatalogo() {
+        const element = document.getElementById('modalConfirmarDesactivacion');
+        if (!element) return;
+        const boton = document.getElementById('btnConfirmarDesactivacion');
+        let pendiente = null;
+        let modal = null;
+        const autorizados = new WeakSet();
+        document.addEventListener('submit', function (event) {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-confirmar-desactivacion')) return;
+            if (autorizados.has(form)) { autorizados.delete(form); return; }
+            const valor = form.querySelector('input[name="valor"]');
+            if (!valor || !['true', 'false'].includes(valor.value.toLowerCase())) return;
+            const habilitar = valor.value.toLowerCase() === 'true';
+            event.preventDefault();
+            const interruptor = form.querySelector('input[role="switch"]');
+            if (interruptor) interruptor.checked = !habilitar;
+            if (pendiente) return;
+            const entidad = form.dataset.entidad;
+            const reclutamiento = form.dataset.confirmarDesactivacion === 'reclutamiento';
+            const accion = reclutamiento
+                ? (habilitar ? 'habilitar' : 'deshabilitar')
+                : (habilitar ? 'activar' : 'desactivar');
+            document.getElementById('tituloConfirmarDesactivacion').textContent = reclutamiento
+                ? (habilitar ? 'Confirmar habilitación' : 'Confirmar deshabilitación')
+                : (habilitar ? 'Confirmar activación' : 'Confirmar desactivación');
+            document.getElementById('mensajeConfirmarDesactivacion').textContent = '¿Deseas ' + accion + ' ' + entidad + (reclutamiento ? ' para reclutamiento?' : '?');
+            document.getElementById('detalleConfirmarDesactivacion').textContent = reclutamiento
+                ? (habilitar ? 'Se habilitará para reclutamiento, sujeto a los estados del área y del puesto.' : 'No estará disponible para nuevas selecciones de reclutamiento.')
+                : (habilitar ? 'Se aplicarán las reglas de activación general existentes.' : 'Se aplicarán las reglas de desactivación general existentes.');
+            boton.textContent = 'Sí, ' + accion;
+            boton.classList.toggle('btn-success', habilitar);
+            boton.classList.toggle('btn-danger', !habilitar);
+            pendiente = { form, interruptor, habilitar };
+            boton.disabled = false;
+            modal = bootstrap.Modal.getOrCreateInstance(element);
+            modal.show();
+        });
+        element.addEventListener('hidden.bs.modal', function () { pendiente = null; boton.disabled = false; });
+        boton.addEventListener('click', function () {
+            if (!pendiente) return;
+            const { form, interruptor, habilitar } = pendiente;
+            pendiente = null;
+            boton.disabled = true;
+            autorizados.add(form);
+            modal.hide();
+            form.requestSubmit();
+        });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initConfirmacionCatalogo);
+    else initConfirmacionCatalogo();
+})();
+</script>
+
+<div id="catalogoNotificaciones" class="position-fixed top-0 end-0 p-5" style="z-index: 1090; max-width: 90vw;" aria-live="polite"></div>
+
+<script>
+(function () {
+ function iniciarAjaxCatalogo() {
+    let ocupado = false;
+    let desactualizado = false;
+    function avisar(tipo, mensaje) {
+        if (window.toastr && typeof window.toastr[tipo] === 'function') {
+            // Cada respuesta del servidor debe generar su propia notificacion.
+            const aviso = window.toastr[tipo](mensaje, tipo === 'success' ? 'Actualización exitosa' : 'Atención', {escapeHtml: true, closeButton: true, preventDuplicates: false, newestOnTop: true});
+            if (aviso) return;
+            // Si la plantilla suprime el aviso, mostrar la alerta Bootstrap.
+        }
+        const zona = document.getElementById('catalogoNotificaciones');
+        const alerta = document.createElement('div');
+        alerta.className = 'alert alert-dismissible d-flex align-items-center shadow-sm alert-' + (tipo === 'success' ? 'success' : 'danger');
+        alerta.setAttribute('role', tipo === 'success' ? 'status' : 'alert');
+        const texto = document.createElement('span'); texto.textContent = mensaje;
+        const cerrar = document.createElement('button'); cerrar.type = 'button'; cerrar.className = 'btn-close ms-4'; cerrar.setAttribute('aria-label', 'Cerrar');
+        cerrar.addEventListener('click', () => alerta.remove());
+        alerta.append(texto, cerrar); zona.appendChild(alerta);
+        setTimeout(() => alerta.remove(), 8000);
+    }
+    async function actualizarVista() {
+        // Se conserva la URL de los filtros ya aplicados y no se navega.
+        const respuesta = await fetch(window.location.href, {credentials:'same-origin', cache:'no-store', headers:{'Accept':'text/html'}});
+        if (!respuesta.ok || respuesta.redirected) throw new Error('No se pudo consultar el catálogo actualizado.');
+        const doc = new DOMParser().parseFromString(await respuesta.text(), 'text/html');
+        const selectores = ['#tablaCatalogo > tbody', '#catalogoIndicadores', '#catalogoAreaSeleccionada', '#puestosAreaFilas', '#registroArea'];
+        const cambios = selectores.map(sel => [document.querySelector(sel), doc.querySelector(sel)]);
+        if (cambios.some(([actual,nuevo]) => Boolean(actual) !== Boolean(nuevo)) || !doc.querySelector('#tablaCatalogo > tbody')) throw new Error('No se recibió la vista del catálogo.');
+        cambios.forEach(([actual,nuevo]) => { if(actual && nuevo) actual.replaceChildren(...Array.from(nuevo.childNodes).map(n => document.importNode(n,true))); });
+        document.dispatchEvent(new Event('catalogo:actualizado'));
+    }
+    document.addEventListener('submit', async function (event) {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || !(form.id === 'formCatalogo' || form.hasAttribute('data-confirmar-desactivacion')) || event.defaultPrevented) return;
+        event.preventDefault();
+        const interruptor = form.querySelector('input[role="switch"]');
+        const valor = form.querySelector('input[name="valor"]');
+        if (interruptor && valor) interruptor.checked = valor.value.toLowerCase() !== 'true';
+        if (ocupado || desactualizado) { avisar('error', desactualizado ? 'Actualice la página antes de realizar otro cambio.' : 'Hay una actualización en curso.'); return; }
+        ocupado = true;
+        const datos = new FormData(form);
+        const controles = Array.from(document.querySelectorAll('#tablaCatalogo button, #tablaCatalogo input[role="switch"], #catalogoAreaSeleccionada input[role="switch"], #formCatalogo button[type="submit"], [data-bs-target="#modalEditar"]'));
+        const previos = controles.map(c => c.disabled);
+        controles.forEach(c => c.disabled = true);
+        let guardado = false;
+        try {
+            const respuesta = await fetch(form.action, {method:'POST', body:datos, credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'}});
+            if (respuesta.redirected || !(respuesta.headers.get('content-type') || '').includes('application/json')) throw new Error('No se pudo confirmar el guardado. Verifique la sesión o actualice la página antes de reintentar.');
+            const json = await respuesta.json();
+            if (!respuesta.ok || json.ok !== true) { avisar('error', json.mensaje || 'No se pudo guardar el cambio.'); return; }
+            guardado = true;
+            if (form.id === 'formCatalogo') bootstrap.Modal.getInstance(document.getElementById('modalEditar'))?.hide();
+            await actualizarVista();
+            avisar('success', json.mensaje || 'Cambios guardados correctamente.');
+        } catch (error) {
+            desactualizado = true;
+            avisar('error', guardado ? 'El cambio se guardó, pero no se pudo actualizar la tabla. Recargue la página antes de continuar.' : 'No se pudo confirmar el resultado del guardado. Recargue la página antes de continuar.');
+        } finally {
+            controles.forEach((c,i) => {if(c.isConnected) c.disabled = previos[i];});
+            ocupado = false;
+        }
+    });
+ }
+ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarAjaxCatalogo);
+ else iniciarAjaxCatalogo();
+})();
+</script>

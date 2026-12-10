@@ -453,36 +453,56 @@
                                     @{
                                         var controllerRRHH = ViewContext.RouteData.Values["controller"]?.ToString();
 
-                                        var rrhhActivo = controllerRRHH == "Reclutamiento";
+                                        var reclutamientoActivo = controllerRRHH == "Reclutamiento";
+
+                                        var personalActivo = controllerRRHH == "ListaNegra";
+
+                                        var rrhhActivo = reclutamientoActivo || personalActivo;
                                     }
 
+                                    <!-- ======== Recursos Humanos ======== -->
                                     <div data-kt-menu-trigger="click"
                                          class="menu-item menu-accordion @(rrhhActivo ? "here show" : "")">
 
                                         <span class="menu-link">
+
                                             <span class="menu-icon">
                                                 <i class="ki-outline ki-profile-user fs-2"></i>
                                             </span>
-                                            <span class="menu-title">Recursos Humanos</span>
+
+                                            <span class="menu-title">
+                                                Recursos Humanos
+                                            </span>
+
                                             <span class="menu-arrow"></span>
+
                                         </span>
 
                                         <div class="menu-sub menu-sub-accordion">
 
+                                            <!-- ======== Reclutamiento ======== -->
                                             <div data-kt-menu-trigger="click"
-                                                 class="menu-item menu-accordion @(controllerRRHH == "Reclutamiento" ? "here show" : "")">
+                                                 class="menu-item menu-accordion @(reclutamientoActivo ? "here show" : "")">
 
                                                 <span class="menu-link">
+
                                                     <span class="menu-bullet">
                                                         <span class="bullet bullet-dot"></span>
                                                     </span>
-                                                    <span class="menu-title">Reclutamiento</span>
+
+                                                    <span class="menu-title">
+                                                        Reclutamiento
+                                                    </span>
+
                                                     <span class="menu-arrow"></span>
+
                                                 </span>
 
                                                 <div class="menu-sub menu-sub-accordion">
 
+                                                    <!-- Registro de llamadas -->
                                                     <div class="menu-item">
+
                                                         <a class="menu-link @(controllerRRHH == "Reclutamiento" ? "active" : "")"
                                                            asp-controller="Reclutamiento"
                                                            asp-action="Index">
@@ -494,13 +514,60 @@
                                                             <span class="menu-title">
                                                                 Registro de llamadas
                                                             </span>
+
                                                         </a>
+
                                                     </div>
 
                                                 </div>
+
+                                            </div>
+
+                                            <!-- ======== Personal ======== -->
+                                            <div data-kt-menu-trigger="click"
+                                                 class="menu-item menu-accordion @(personalActivo ? "here show" : "")">
+
+                                                <span class="menu-link">
+
+                                                    <span class="menu-bullet">
+                                                        <span class="bullet bullet-dot"></span>
+                                                    </span>
+
+                                                    <span class="menu-title">
+                                                        Personal
+                                                    </span>
+
+                                                    <span class="menu-arrow"></span>
+
+                                                </span>
+
+                                                <div class="menu-sub menu-sub-accordion">
+
+                                                    <!-- Lista negra -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerRRHH == "ListaNegra" ? "active" : "")"
+                                                           asp-controller="ListaNegra"
+                                                           asp-action="Index">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Lista negra
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
+                                                </div>
+
                                             </div>
 
                                         </div>
+
                                     </div>
 
                                     <!--end:Menu item - Recursos Humanos-->
@@ -2373,9 +2440,26 @@
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Gestiones"><span class="menu-icon"><i class="ki-duotone ki-notepad fs-2"></i></span><span class="menu-title">Historial de gestiones</span></a></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Seguimientos"><span class="menu-icon"><i class="ki-duotone ki-calendar fs-2"></i></span><span class="menu-title">Agenda / Seguimientos</span></a></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Oportunidades"><span class="menu-icon"><i class="ki-duotone ki-chart-simple fs-2"></i></span><span class="menu-title">Oportunidades / Funnel</span></a></div>
-<!--begin:Menu item - Gestión del Sistema-->
-                                                                        <div data-kt-menu-trigger="click"
-                                         class="menu-item menu-accordion">
+
+
+                                    <!--begin:Menu item - Gestión del Sistema-->
+                                    @{
+                                        var controllerConfigRec = ViewContext.RouteData.Values["controller"]?.ToString();
+
+                                        var configRecActivo =
+                                        controllerConfigRec == "Trabajadores" ||
+                                        controllerConfigRec == "Areas" ||
+                                        controllerConfigRec == "Puestos" ||
+                                        controllerConfigRec == "Procedencias";
+
+                                        var gestionSistemaActivo =
+                                        controllerConfigRec == "Empresa" ||
+                                        configRecActivo;
+                                    }
+
+                                    <!-- ======== Gestión del Sistema ======== -->
+                                    <div data-kt-menu-trigger="click"
+                                         class="menu-item menu-accordion @(gestionSistemaActivo ? "here show" : "")">
 
                                         <!--begin:Menu link-->
                                         <span class="menu-link">
@@ -2400,11 +2484,13 @@
                                         <!--end:Menu link-->
                                         <!--begin:Menu sub-->
                                         <div class="menu-sub menu-sub-accordion">
+
                                             <!-- ======== Empresas ======== -->
                                             <div class="menu-item">
-                                                <a class="menu-link"
-                                                    asp-controller="Empresa"
-                                                    asp-action="Index">
+
+                                                <a class="menu-link @(controllerConfigRec == "Empresa" ? "active" : "")"
+                                                   asp-controller="Empresa"
+                                                   asp-action="Index">
 
                                                     <span class="menu-bullet">
                                                         <span class="bullet bullet-dot"></span>
@@ -2413,12 +2499,14 @@
                                                     <span class="menu-title">
                                                         Empresas
                                                     </span>
+
                                                 </a>
+
                                             </div>
 
                                             <!-- ======== Reclutamiento ======== -->
                                             <div data-kt-menu-trigger="click"
-                                                 class="menu-item menu-accordion">
+                                                 class="menu-item menu-accordion @(configRecActivo ? "here show" : "")">
 
                                                 <span class="menu-link">
 
@@ -2434,13 +2522,15 @@
 
                                                 </span>
 
-
                                                 <!-- Sub Modulos -->
                                                 <div class="menu-sub menu-sub-accordion">
 
+                                                    <!-- ======== Dashboard ======== -->
                                                     <div class="menu-item">
 
-                                                        <a class="menu-link" asp-controller="Trabajadores" asp-action="Index">
+                                                        <a class="menu-link @(controllerConfigRec == "Trabajadores" ? "active" : "")"
+                                                           asp-controller="Trabajadores"
+                                                           asp-action="Index">
 
                                                             <span class="menu-bullet">
                                                                 <span class="bullet bullet-dot"></span>
@@ -2454,10 +2544,66 @@
 
                                                     </div>
 
+                                                    <!-- ======== Areas ======== -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerConfigRec == "Areas" ? "active" : "")"
+                                                           asp-controller="Areas"
+                                                           asp-action="Index">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Áreas
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
+                                                    <!-- ======== Puestos ======== -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerConfigRec == "Puestos" ? "active" : "")"
+                                                           asp-controller="Puestos"
+                                                           asp-action="Index">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Puestos
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
+                                                    <!-- ======== Procedencias ======== -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerConfigRec == "Procedencias" ? "active" : "")"
+                                                           asp-controller="Procedencias"
+                                                           asp-action="Index">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Procedencias
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
                                                 </div>
 
                                             </div>
-
 
                                         </div>
                                         <!--end:Menu sub-->

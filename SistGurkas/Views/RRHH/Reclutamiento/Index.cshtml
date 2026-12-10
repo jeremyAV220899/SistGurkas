@@ -5,6 +5,7 @@
     <div><h1 class="fw-bold text-gray-900 mb-1">Registro de llamadas</h1><div class="text-muted">Gestiona tus contactos y el seguimiento de candidatos.</div></div>
     <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalBuscar"><i class="ki-duotone ki-plus fs-2"></i> Nueva llamada</button>
 </div>
+@if (TempData["ErrorEntrevista"] != null) { <div class="alert alert-danger">@TempData["ErrorEntrevista"]</div> }
 @if (TempData["Exito"] != null) { <div class="alert alert-success">@TempData["Exito"]</div> }
 <div class="card mb-5"><div class="card-body py-4">
 <form method="get" action="@Url.Action("Index", "Reclutamiento")" id="filtros" class="row g-3 align-items-end">
@@ -16,7 +17,7 @@
     <div class="col-lg-2"><button class="btn btn-light-primary w-100">Aplicar</button></div>
     <div class="col-lg-3 text-lg-end"><span class="badge badge-light-primary">Mis registros</span><div class="text-muted fs-7 mt-1">@Model.Usuario</div></div>
     <div class="col-lg-5"><input name="buscar" value="@Model.Buscar" class="form-control form-control-solid" placeholder="Buscar nombre, documento o celular" /></div>
-    <div class="col-lg-3"><select name="procedencia" class="form-select form-select-solid"><option value="">Todas las procedencias</option>@foreach(var p in CatalogosReclutamiento.Procedencias){<option selected="@(Model.Procedencia==p)">@p</option>}</select></div>
+    <div class="col-lg-3"><select name="procedencia" class="form-select form-select-solid"><option value="">Todas las procedencias</option>@foreach(var p in Model.ProcedenciasFiltro){<option selected="@(Model.Procedencia==p)">@p</option>}</select></div>
     <div class="col-lg-3"><select name="resultado" class="form-select form-select-solid"><option value="">Todos los resultados</option>@foreach(var p in CatalogosReclutamiento.Resultados){<option selected="@(Model.Resultado==p)">@p</option>}</select></div>
     <div class="col-lg-1"><button class="btn btn-light-primary w-100" title="Buscar"><i class="ki-duotone ki-magnifier fs-2"><span class="path1"></span><span class="path2"></span></i></button></div>
 </form><div asp-validation-summary="ModelOnly" class="text-danger"></div>
@@ -46,14 +47,20 @@
 }
 </div>
 <div class="card mb-5"><div class="card-body py-4"><div class="d-flex justify-content-between mb-2"><span class="fw-semibold">Tasa de contacto efectivo</span><span class="fw-bold">@Model.Tasa%</span></div><div class="progress h-6px"><div class="progress-bar bg-success" style="width:@(Model.Tasa.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div></div><div class="text-muted fs-7 mt-2">@Model.Contestaron de @Model.Total llamadas del periodo · @Model.Desde.ToString("dd/MM/yyyy") – @Model.Hasta.ToString("dd/MM/yyyy")</div></div></div>
-<div class="card"><div class="card-header border-0 pt-4"><h3 class="card-title fw-bold">Listado de candidatos</h3><div class="card-toolbar text-muted">@Model.Registros.Count candidatos</div></div><div class="card-body pt-0"><div class="table-responsive"><table class="table table-row-dashed align-middle gs-2 gy-4"><thead><tr class="text-gray-500 fw-bold fs-7 text-uppercase"><th>Fecha / hora</th><th>Candidato / documento</th><th>Celular</th><th>Procedencia</th><th>Puesto</th><th>Resultado</th><th>Interés</th><th>Próximo contacto</th><th>Intentos</th><th>Acciones</th></tr></thead><tbody>
+<div class="card"><div class="card-header border-0 pt-4"><h3 class="card-title fw-bold">Listado de candidatos</h3><div class="card-toolbar text-muted">@Model.Registros.Count candidatos</div></div><div class="card-body pt-0"><div class="table-responsive"><table class="table table-row-dashed align-middle gs-2 gy-4"><thead><tr class="text-gray-500 fw-bold fs-7 text-uppercase"><th>Fecha / hora</th><th>Candidato / documento</th><th>Celular</th><th>Procedencia</th><th>Puesto</th><th>Resultado</th><th>Interés</th><th>Seguimiento</th><th>Intentos</th><th>Acciones</th></tr></thead><tbody>
 @foreach(var r in Model.Registros){
+var ultimo = Model.Bitacoras[r.Celular][0];
 var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a llamar" ? "warning" : "danger";
-<tr><td class="text-nowrap">@r.FechaHora.ToString("dd/MM/yyyy HH:mm")</td><td><div class="fw-bold text-gray-800">@(string.IsNullOrWhiteSpace(r.Nombres) ? "Sin identificar" : r.Nombres + " " + r.Apellidos)</div><div class="text-muted fs-7">@(string.IsNullOrEmpty(r.Dni) ? "—" : r.TipoDocumento + " " + r.Dni)</div></td><td>@r.Celular</td><td>@r.Procedencia</td><td>@r.Puesto</td><td><span class="badge badge-light-@color">@r.Resultado</span></td><td>@r.Interes</td><td>@(r.ProximaLlamada?.ToString("dd/MM/yyyy") ?? "—")</td><td><button type="button" class="btn btn-sm btn-light-primary" data-bs-toggle="modal" data-bs-target="#bitacora-@r.Id">@Model.Bitacoras[r.Celular].Count</button></td><td><button type="button" class="btn btn-icon btn-sm btn-light-success intento-directo" data-celular="@r.Celular" data-nombre="@Model.Bitacoras[r.Celular][0].Nombres" data-origen="@Model.Bitacoras[r.Celular][0].Procedencia" data-detalle="@Model.Bitacoras[r.Celular][0].DetalleProcedencia" data-bs-toggle="modal" data-bs-target="#modalIntento" title="Nuevo intento"><i class="ki-outline ki-phone fs-2"></i></button> <button type="button" class="btn btn-icon btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#detalle-@r.Id" title="Ver detalle"><i class="ki-duotone ki-eye fs-2"><span class="path1"></span><span class="path2"></span><span class="path3"></span></i></button></td></tr>
+<tr><td class="text-nowrap">@r.FechaHora.ToString("dd/MM/yyyy HH:mm")</td><td><div class="fw-bold text-gray-800">@(string.IsNullOrWhiteSpace(r.Nombres) ? "Sin identificar" : r.Nombres + " " + r.Apellidos)</div><div class="text-muted fs-7">@(string.IsNullOrEmpty(r.Dni) ? "—" : r.TipoDocumento + " " + r.Dni)</div></td><td>@r.Celular</td><td>@r.Procedencia</td><td>@r.Puesto@if (!string.IsNullOrWhiteSpace(r.Area)) { <div class="text-muted fs-7">@r.Area</div> }</td><td><span class="badge badge-light-@color">@r.Resultado</span></td><td>@(r.Interes ?? "—")</td><td>
+@if (ultimo.PuedeCitar) { <div class="text-primary fw-semibold">@(ultimo.EntrevistaVigente.HasValue ? "Entrevista programada" : "Entrevista pendiente")</div><div class="text-muted fs-7">@(ultimo.EntrevistaVigente?.ToString("dd/MM/yyyy")) · @(ultimo.TipoEntrevista ?? "Sin modalidad")</div>@if(!string.IsNullOrWhiteSpace(ultimo.NombreEmpresaEntrevista)){<div class="text-muted fs-7">@ultimo.NombreEmpresaEntrevista</div>} }
+else if (ultimo.PuedeReintentar) { <div class="text-warning fw-semibold">Próxima llamada</div><div class="text-muted fs-7">@(ultimo.ProximaLlamada?.ToString("dd/MM/yyyy") ?? "—")</div> }
+else { <span class="text-muted">Contacto finalizado</span> }
+</td><td><button type="button" class="btn btn-sm btn-light-primary" data-bs-toggle="modal" data-bs-target="#bitacora-@r.Id">@Model.Bitacoras[r.Celular].Count</button></td><td>@if (ultimo.PuedeReintentar) { <button type="button" class="btn btn-icon btn-sm btn-light-success intento-directo" data-celular="@r.Celular" data-nombre="@Model.Bitacoras[r.Celular][0].Nombres" data-origen="@Model.Bitacoras[r.Celular][0].Procedencia" data-detalle="@Model.Bitacoras[r.Celular][0].DetalleProcedencia" data-bs-toggle="modal" data-bs-target="#modalIntento" title="Nuevo intento"><i class="ki-outline ki-phone fs-2"></i></button> }
+<button type="button" class="btn btn-icon btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#detalle-@r.Id" title="Ver detalle"><i class="ki-duotone ki-eye fs-2"><span class="path1"></span><span class="path2"></span><span class="path3"></span></i></button></td></tr>
 }
 @if(Model.Registros.Count==0){<tr><td colspan="10" class="text-center text-muted py-10">No hay llamadas para los filtros seleccionados.</td></tr>}
 </tbody></table></div></div></div>
-@foreach(var r in Model.Registros){<div class="modal fade" id="detalle-@r.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h3 class="modal-title">@r.Nombres @r.Apellidos</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><dl class="row mb-0">@foreach(var d in new (string,string?)[]{("Tipo de documento",r.TipoDocumento),("Número de documento",r.Dni),("Celular",r.Celular),("Edad",r.Edad?.ToString()),("Distrito",r.Distrito),("Procedencia",r.Procedencia),("Detalle de procedencia",r.DetalleProcedencia),("Puesto",r.Puesto),("Experiencia",r.Experiencia),("Trabaja actualmente",r.ActualmenteTrabaja.HasValue?(r.ActualmenteTrabaja.Value?"Sí":"No"):null),("Pretensión salarial",r.PretensionSalarial?.ToString()),("Disponibilidad",r.Disponibilidad),("Curso SUCAMEC",r.CursoSucamec),("Resultado",r.Resultado),("Interés",r.Interes),("Próxima llamada",r.ProximaLlamada?.ToString("dd/MM/yyyy")),("Observaciones",r.Observaciones)}){<dt class="col-5">@d.Item1</dt><dd class="col-7">@(d.Item2 ?? "—")</dd>}</dl></div></div></div></div>}
+@foreach(var r in Model.Registros){<div class="modal fade" id="detalle-@r.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h3 class="modal-title">@r.Nombres @r.Apellidos</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><dl class="row mb-0">@foreach(var d in new (string,string?)[]{("Tipo de documento",r.TipoDocumento),("Número de documento",r.Dni),("Celular",r.Celular),("Edad",r.Edad?.ToString()),("Distrito",r.Distrito),("Procedencia",r.Procedencia),("Detalle de procedencia",r.DetalleProcedencia),("Área",r.Area),("Puesto",r.Puesto),("Experiencia",r.Experiencia),("Trabaja actualmente",r.ActualmenteTrabaja.HasValue?(r.ActualmenteTrabaja.Value?"Sí":"No"):null),("Pretensión salarial",r.PretensionSalarial?.ToString()),("Disponibilidad",r.Disponibilidad),("Curso SUCAMEC",r.CursoSucamec),("Licencia L4",r.LicenciaL4.HasValue?(r.LicenciaL4.Value?"Sí":"No"):null),("Resultado",r.Resultado),("Interés",r.Interes),("Próxima llamada",r.ProximaLlamada?.ToString("dd/MM/yyyy")),("Entrevista",Model.Bitacoras[r.Celular][0].EntrevistaVigente?.ToString("dd/MM/yyyy")),("Tipo de entrevista",Model.Bitacoras[r.Celular][0].TipoEntrevista),("Empresa de entrevista",Model.Bitacoras[r.Celular][0].NombreEmpresaEntrevista),("Dirección de entrevista",Model.Bitacoras[r.Celular][0].DireccionEntrevista),("Observaciones",r.Observaciones)}){<dt class="col-5">@d.Item1</dt><dd class="col-7">@(d.Item2 ?? "—")</dd>}</dl></div></div></div></div>}
 @foreach (var r in Model.Registros)
 {
     var historial = Model.Bitacoras[r.Celular];
@@ -63,20 +70,26 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
     @foreach(var k in new[]{("Intentos",historial.Count,"primary"),("Contestadas",historial.Count(x=>x.Resultado=="Contestó"),"success"),("Sin respuesta",historial.Count(x=>x.Resultado=="No contesta"),"danger")}){<div class="col-4"><div class="border rounded p-4"><div class="text-muted">@k.Item1</div><div class="fs-2hx fw-bold text-@k.Item3">@k.Item2</div></div></div>}
     </div><div class="timeline-label">
     @for(int i=0;i<historial.Count;i++){var l=historial[i];var tono=l.Resultado=="Contestó"?"success":l.Resultado=="No contesta"?"danger":"warning";
-    <div class="timeline-item mb-5"><div class="timeline-label fw-bold text-gray-800 fs-7">@l.FechaHora.ToString("HH:mm")</div><div class="timeline-badge"><i class="fa fa-genderless text-@tono fs-1"></i></div><div class="timeline-content ps-3 flex-grow-1"><div class="d-flex justify-content-between"><span class="fw-bold">Intento N.º @(historial.Count-i)</span><span class="badge badge-light-@tono">@l.Resultado</span></div><div class="text-muted fs-7">@l.FechaHora.ToString("dd/MM/yyyy") · @Model.Usuario</div><div class="mt-2">@(l.Observaciones ?? "Sin observaciones")</div><div class="text-muted fs-7">Interés: @l.Interes · Próxima llamada: @(l.ProximaLlamada?.ToString("dd/MM/yyyy") ?? "—")</div></div></div>}
-    </div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button><button type="button" class="btn btn-primary intento-directo" data-celular="@r.Celular" data-nombre="@Model.Bitacoras[r.Celular][0].Nombres" data-origen="@Model.Bitacoras[r.Celular][0].Procedencia" data-detalle="@Model.Bitacoras[r.Celular][0].DetalleProcedencia" data-bs-toggle="modal" data-bs-target="#modalIntento">Nuevo intento</button></div></div></div></div>
+    <div class="timeline-item mb-5"><div class="timeline-label fw-bold text-gray-800 fs-7">@l.FechaHora.ToString("HH:mm")</div><div class="timeline-badge"><i class="fa fa-genderless text-@tono fs-1"></i></div><div class="timeline-content ps-3 flex-grow-1"><div class="d-flex justify-content-between"><span class="fw-bold">Intento N.º @(historial.Count-i)</span><span class="badge badge-light-@tono">@l.Resultado</span></div><div class="text-muted fs-7">@l.FechaHora.ToString("dd/MM/yyyy") · @Model.Usuario</div><div class="mt-2">@(l.Observaciones ?? "Sin observaciones")</div><div class="text-muted fs-7">Interés: @(l.Interes ?? "—") · Próxima llamada: @(l.ProximaLlamada?.ToString("dd/MM/yyyy") ?? "—")</div>@if(l.FechaEntrevista.HasValue){<div class="text-muted fs-7">Entrevista inicial: @l.FechaEntrevista.Value.ToString("dd/MM/yyyy") · @(l.TipoEntrevista ?? "Sin modalidad")</div>@if(!string.IsNullOrWhiteSpace(l.NombreEmpresaEntrevista)){<div class="text-muted fs-7">@l.NombreEmpresaEntrevista · @l.DireccionEntrevista</div>}}</div></div>}
+    </div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button>@if (historial[0].PuedeReintentar) { <button type="button" class="btn btn-primary intento-directo" data-celular="@r.Celular" data-nombre="@Model.Bitacoras[r.Celular][0].Nombres" data-origen="@Model.Bitacoras[r.Celular][0].Procedencia" data-detalle="@Model.Bitacoras[r.Celular][0].DetalleProcedencia" data-bs-toggle="modal" data-bs-target="#modalIntento">Nuevo intento</button> }</div></div></div></div>
 }
 <div class="modal fade" id="modalBuscar" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h3 class="modal-title">Nueva llamada</h3><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><label class="form-label required">Celular</label><input id="buscarCelular" class="form-control" inputmode="numeric" maxlength="9" placeholder="999999999"/><div id="estadoCelular" class="mt-3 text-muted" role="status"></div></div><div class="modal-footer"><button type="button" id="buscarNumero" class="btn btn-primary">Buscar</button></div></div></div></div>
-<div class="modal fade" id="modalIntento" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content"><div class="modal-header"><h3 class="modal-title">Registrar nuevo intento</h3><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><form method="post" asp-controller="Reclutamiento" asp-action="NuevoIntento"><div class="modal-body"><div id="modalIntentoAviso" class="alert alert-warning d-none" role="alert">Otro reclutador ya gestionó este número.</div><div class="bg-light rounded p-4 mb-4">Celular: <strong id="intentoTexto"></strong></div><input type="hidden" name="celular" id="intentoCelular"/><div id="intentoOrigen" class="mb-3"><label class="form-label">Procedencia (si es nuevo)</label><select name="procedencia" class="form-select"><option value="">Seleccionar</option>@foreach(var p in CatalogosReclutamiento.Procedencias){<option>@p</option>}</select></div><div class="row g-3"><div class="col-md-4"><label class="form-label required">Resultado</label><select name="resultado" id="intentoResultado" class="form-select" required><option value="">Seleccionar</option>@foreach(var p in CatalogosReclutamiento.Resultados){<option>@p</option>}</select></div><div class="col-md-4 d-none"><label class="form-label">Interés</label><select name="interes" class="form-select">@foreach(var p in CatalogosReclutamiento.Intereses){<option selected="@(p=="Pendiente")">@p</option>}</select></div><div class="col-md-4 d-none"><label class="form-label">Próxima llamada</label><input type="date" name="proximaLlamada" id="intentoFecha" class="form-control"/></div><div class="col-12 d-none"><label class="form-label">Observaciones</label><textarea name="observaciones" maxlength="2000" class="form-control" rows="3"></textarea></div></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" type="submit">Guardar intento</button></div></form></div></div></div>
+<div class="modal fade" id="modalIntento" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content"><div class="modal-header"><h3 class="modal-title">Registrar nuevo intento</h3><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><form method="post" asp-controller="Reclutamiento" asp-action="NuevoIntento"><div class="modal-body"><div id="modalIntentoAviso" class="alert alert-warning d-none" role="alert">Otro reclutador ya gestionó este número.</div><div class="bg-light rounded p-4 mb-4">Celular: <strong id="intentoTexto"></strong></div><input type="hidden" name="celular" id="intentoCelular"/><div id="intentoOrigen" class="mb-3"><label class="form-label">Procedencia (si es nuevo)</label><select name="procedencia" class="form-select"><option value="">Seleccionar</option>@foreach(var p in Model.ProcedenciasActivas){<option>@p</option>}</select></div><div class="row g-3"><div class="col-md-4"><fieldset id="intentoResultado"><legend class="form-label required fs-6">¿Contestó la llamada?</legend><div class="d-flex flex-wrap gap-3 py-2">@foreach(var p in CatalogosReclutamiento.ResultadosRegistro){var rid = "intentoResultado-" + System.Array.IndexOf(CatalogosReclutamiento.ResultadosRegistro,p);<div class="form-check form-check-custom"><input name="resultado" type="radio" value="@p" id="@rid" class="form-check-input" required /><label for="@rid" class="form-check-label">@(p == "Contestó" ? "Sí" : p == "No contesta" ? "No" : "Número equivocado")</label></div>}</div></fieldset></div><div class="col-md-4 d-none"><fieldset><legend class="form-label required fs-6">¿Está interesado?</legend><div class="d-flex flex-wrap gap-3 py-2">@foreach(var p in CatalogosReclutamiento.Intereses){var rid = "intento-interes-" + System.Array.IndexOf(CatalogosReclutamiento.Intereses,p);<div class="form-check form-check-custom"><input type="radio" name="interes" id="@rid" value="@p" class="form-check-input" /><label for="@rid" class="form-check-label">@p</label></div>}</div></fieldset></div><div class="col-md-4 d-none"><label class="form-label">Próxima llamada</label><input type="date" name="proximaLlamada" id="intentoFecha" class="form-control"/></div><div class="col-12 d-none" id="entrevistaIntentoGrupo"><div class="row g-2"><div class="col-md-4"><label class="form-label required">Fecha de entrevista</label><input type="date" name="fechaEntrevista" id="entrevistaIntento" class="form-control" /></div><div class="col-md-4"><label for="tipoEntrevistaIntento" class="form-label required">Tipo de entrevista</label><select name="tipoEntrevista" id="tipoEntrevistaIntento" class="form-select" data-tipo-entrevista><option value="">Seleccionar</option><option value="Presencial">Presencial</option><option value="Virtual">Virtual</option></select></div><div class="col-12 col-md-4 d-none" data-empresa-grupo><label for="empresaEntrevistaIntento" class="form-label required">Empresa de entrevista</label><select name="idEmpresaEntrevista" id="empresaEntrevistaIntento" class="form-select" data-empresa disabled><option value="">Seleccionar empresa</option></select></div><div class="col-12 d-none" data-direccion-grupo><label for="direccionEntrevistaIntento" class="form-label">Dirección de la entrevista</label><input id="direccionEntrevistaIntento" class="form-control form-control-solid" data-direccion readonly/><div class="form-text" data-empresa-aviso>Comunicar esta dirección al candidato.</div></div></div></div><div class="col-12 d-none"><label class="form-label">Observaciones <span class="text-muted fs-7">(opcional)</span></label><textarea name="observaciones" maxlength="2000" class="form-control" rows="3"></textarea></div></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" type="submit">Guardar intento</button></div></form></div></div></div>
+<style>
+    #modalLlamada .rc-section { background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #e4e6ef); border-radius: .75rem; padding: 1rem 1.25rem; margin-bottom: .75rem; }
+    #modalLlamada .rc-heading { display: flex; align-items: center; gap: .5rem; margin: 0 0 .85rem; padding-bottom: .65rem; border-bottom: 1px solid var(--bs-border-color, #e4e6ef); font-weight: 600; }
+    #modalLlamada .form-label { margin-bottom: .35rem; }
+    #modalLlamada .modal-header, #modalLlamada .modal-footer { padding-top: 1rem; padding-bottom: 1rem; }
+</style>
 <div class="modal fade" id="modalLlamada" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
 <div class="modal-header"><div><h3 class="modal-title">Registro de reclutamiento</h3><div class="text-muted fs-7">Ficha de contacto telefónico</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
 <form method="post" asp-controller="Reclutamiento" asp-action="Registrar" class="d-flex flex-column overflow-hidden" style="min-height:0">
-<div class="modal-body overflow-auto px-5 px-md-8 py-5"><div id="modalLlamadaAviso" class="alert alert-warning d-none" role="alert">Otro reclutador ya gestionó este número.</div><div asp-validation-summary="All" class="text-danger"></div>
-<div class="alert alert-light-primary py-3 mb-4">Selecciona primero el resultado. Si contesta, se habilitará la ficha; si no, registra únicamente los datos básicos del contacto.</div><h5 class="mb-4">Resultado de la llamada</h5><div class="row g-3">
-<div class="col-12 col-lg-4"><label asp-for="Formulario.Resultado" class="form-label required">Resultado</label><select asp-for="Formulario.Resultado" id="resultadoLlamada" class="form-select" required><option value="">Seleccionar</option>@foreach(var p in CatalogosReclutamiento.Resultados){<option>@p</option>}</select></div>
+<div class="modal-body overflow-auto px-5 px-md-7 py-4 bg-light"><div id="modalLlamadaAviso" class="alert alert-warning d-none" role="alert">Otro reclutador ya gestionó este número.</div><div asp-validation-summary="All" class="text-danger"></div>
+<div class="text-muted fs-7 mb-3">Selecciona primero el resultado. Si contesta, se habilitará la ficha; si no, programa la próxima llamada y agrega observaciones si lo deseas.</div><div class="rc-section"><h5 class="rc-heading"><i class="ki-outline ki-phone fs-3 text-primary" aria-hidden="true"></i>Resultado de la llamada</h5><div class="row g-3 align-items-start">
+<div class="col-12 col-lg-6"><fieldset id="resultadoLlamada"><legend class="form-label required fs-6">¿Contestó la llamada?</legend><div class="d-flex flex-wrap gap-3 py-1">@foreach(var p in CatalogosReclutamiento.ResultadosRegistro){var rid = "resultadoLlamada-" + System.Array.IndexOf(CatalogosReclutamiento.ResultadosRegistro,p);<div class="form-check form-check-custom"><input asp-for="Formulario.Resultado" type="radio" value="@p" id="@rid" class="form-check-input" required /><label for="@rid" class="form-check-label">@(p == "Contestó" ? "Sí" : p == "No contesta" ? "No" : "Número equivocado")</label></div>}</div></fieldset><span asp-validation-for="Formulario.Resultado" class="text-danger"></span></div>
 <div class="col-12 col-lg-4 d-none">
-    <fieldset><legend class="form-label fs-6">¿Está interesado?</legend>
-        <div class="d-flex flex-wrap gap-3 py-2">
+    <fieldset><legend class="form-label required fs-6">¿Está interesado?</legend>
+        <div class="d-flex flex-wrap gap-3 py-1">
             @foreach(var p in CatalogosReclutamiento.Intereses){
                 var radioId = "interes-" + System.Array.IndexOf(CatalogosReclutamiento.Intereses, p);
                 <div class="form-check form-check-custom">
@@ -86,17 +99,18 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
             }
         </div>
     </fieldset>
+    <span asp-validation-for="Formulario.Interes" class="text-danger"></span>
 </div>
 <div class="col-12 col-lg-4 d-none"><label asp-for="Formulario.ProximaLlamada" class="form-label">Próxima llamada</label><input asp-for="Formulario.ProximaLlamada" asp-format="{0:yyyy-MM-dd}" id="proxima" type="date" class="form-control" /></div>
-<div class="col-12 d-none"><label asp-for="Formulario.Observaciones" class="form-label">Observaciones</label><textarea asp-for="Formulario.Observaciones" placeholder="Observaciones del reclutador" class="form-control" rows="3"></textarea></div></div>
-<div id="datosCandidato" class="d-none"><div class="separator my-4"></div><h5 class="mb-4">Datos del candidato</h5><div class="row g-3">
-<div class="col-md-6"><label asp-for="Formulario.TipoDocumento" class="form-label">Tipo de documento</label><select asp-for="Formulario.TipoDocumento" id="tipoDocumento" class="form-select"><option value="DNI">DNI</option><option value="CE">Carné de Extranjería</option></select><span asp-validation-for="Formulario.TipoDocumento" class="text-danger"></span></div>
-<div class="col-md-6"><label asp-for="Formulario.Dni" class="form-label">Número de documento</label><input asp-for="Formulario.Dni" id="numeroDocumento" type="text" class="form-control" maxlength="12" /><span asp-validation-for="Formulario.Dni" class="text-danger"></span></div>
-<div class="col-md-6"><label asp-for="Formulario.Celular" class="form-label required">Celular</label><input asp-for="Formulario.Celular" id="celularCandidato" type="text" readonly placeholder="999999999" class="form-control" maxlength="9" inputmode="numeric" pattern="9[0-9]{8}" title="9 dígitos, comenzando con 9" required /><span asp-validation-for="Formulario.Celular" class="text-danger"></span></div>
-<div class="col-md-6"><label asp-for="Formulario.Edad" class="form-label">Edad</label><input asp-for="Formulario.Edad" type="number" min="18" max="120" step="1" class="form-control" /><span asp-validation-for="Formulario.Edad" class="text-danger"></span></div>
-<div class="col-md-6"><label asp-for="Formulario.Nombres" class="form-label required">Nombres</label><input asp-for="Formulario.Nombres" id="nombresCandidato" class="form-control" maxlength="100" /><span asp-validation-for="Formulario.Nombres" class="text-danger"></span></div>
-<div class="col-md-6"><label asp-for="Formulario.Apellidos" class="form-label">Apellidos</label><input asp-for="Formulario.Apellidos" id="apellidosCandidato" class="form-control" maxlength="100" /><span asp-validation-for="Formulario.Apellidos" class="text-danger"></span></div>
-<div class="col-md-6">
+</div></div>
+<div id="datosCandidato" class="rc-section d-none"><h5 class="rc-heading"><i class="ki-outline ki-profile-user fs-3 text-primary" aria-hidden="true"></i>Datos personales</h5><div class="row g-3">
+<div class="col-12 col-md-6 col-lg-4 candidato-campo"><label asp-for="Formulario.TipoDocumento" class="form-label">Tipo de documento</label><select asp-for="Formulario.TipoDocumento" id="tipoDocumento" class="form-select"><option value="DNI">DNI</option><option value="CE">Carné de Extranjería</option></select><span asp-validation-for="Formulario.TipoDocumento" class="text-danger"></span></div>
+<div class="col-12 col-md-6 col-lg-4 candidato-campo"><label asp-for="Formulario.Dni" class="form-label required">Número de documento</label><input asp-for="Formulario.Dni" id="numeroDocumento" type="text" class="form-control" maxlength="12" /><span asp-validation-for="Formulario.Dni" class="text-danger"></span></div>
+<div class="col-12 col-md-6 col-lg-4 candidato-campo"><label asp-for="Formulario.Celular" class="form-label required">Celular</label><input asp-for="Formulario.Celular" id="celularCandidato" type="text" readonly placeholder="999999999" class="form-control" maxlength="9" inputmode="numeric" pattern="9[0-9]{8}" title="9 dígitos, comenzando con 9" required /><span asp-validation-for="Formulario.Celular" class="text-danger"></span></div>
+<div class="col-12 col-md-6 col-lg-4 candidato-campo"><label asp-for="Formulario.Nombres" class="form-label required">Nombres</label><input asp-for="Formulario.Nombres" id="nombresCandidato" class="form-control" maxlength="100" /><span asp-validation-for="Formulario.Nombres" class="text-danger"></span></div>
+<div class="col-12 col-md-6 col-lg-4 candidato-campo"><label asp-for="Formulario.Apellidos" class="form-label required">Apellidos</label><input asp-for="Formulario.Apellidos" id="apellidosCandidato" class="form-control" maxlength="100" /><span asp-validation-for="Formulario.Apellidos" class="text-danger"></span></div>
+<div class="col-12 col-md-6 col-lg-4 candidato-campo"><label asp-for="Formulario.Edad" class="form-label">Edad</label><input asp-for="Formulario.Edad" type="number" min="18" max="120" step="1" class="form-control" /><span asp-validation-for="Formulario.Edad" class="text-danger"></span></div>
+<div class="col-12 col-md-6 col-lg-8 candidato-campo">
     <label asp-for="Formulario.IdDistrito" class="form-label">Distrito de residencia</label>
     <select asp-for="Formulario.IdDistrito" id="reclutamientoDistrito" class="form-select"
             data-url="@Url.Action("BuscarDistritos", "Reclutamiento")">
@@ -109,29 +123,30 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
     <span asp-validation-for="Formulario.IdDistrito" class="text-danger"></span>
     <div id="distritoAyuda" class="form-text">Busca por distrito, provincia o departamento.</div>
 </div>
-<div class="col-md-6"><label asp-for="Formulario.Procedencia" class="form-label required">Procedencia del candidato</label><select asp-for="Formulario.Procedencia" id="origen" class="form-select" data-placeholder="Buscar procedencia..." required><option value=""></option>@foreach(var p in CatalogosReclutamiento.Procedencias){<option>@p</option>}</select></div>
+<div class="col-12 col-md-6 col-lg-4 candidato-campo"><label asp-for="Formulario.Procedencia" class="form-label required">Procedencia del candidato</label><select asp-for="Formulario.Procedencia" id="origen" class="form-select" data-seleccion="@Model.Formulario.Procedencia" data-url="@Url.Action("CatalogoProcedencias", "Reclutamiento")" data-placeholder="Buscar procedencia..." required><option value=""></option>@foreach(var p in Model.ProcedenciasActivas){<option>@p</option>}</select><span asp-validation-for="Formulario.Procedencia" class="text-danger"></span><div id="catalogoProcedenciasAviso" class="form-text" role="status"></div></div>
 <div class="col-12" id="detalleOrigen"><label asp-for="Formulario.DetalleProcedencia" id="labelOrigen" class="form-label">Detalle de procedencia</label><input asp-for="Formulario.DetalleProcedencia" class="form-control" /></div></div></div>
-<div id="datosLaborales" class="d-none"><div class="separator my-4"></div>
-<h5 class="mb-4">Información laboral</h5>
+<div id="datosLaborales" class="rc-section d-none">
+<h5 class="rc-heading"><i class="ki-outline ki-briefcase fs-3 text-primary" aria-hidden="true"></i>Perfil laboral</h5>
 <div class="row g-3">
-    <div class="col-12">
-        <label asp-for="Formulario.Puesto" class="form-label required">Puesto al que postula</label>
-        <input asp-for="Formulario.Puesto" placeholder="Puesto al que postula" class="form-control" maxlength="100" />
-        <span asp-validation-for="Formulario.Puesto" class="text-danger"></span>
+    <div class="col-12 col-md-6 col-lg-4">
+        <label asp-for="Formulario.IdArea" class="form-label required">Área</label>
+        <select asp-for="Formulario.IdArea" id="reclutamientoArea" class="form-select" data-seleccion="@Model.Formulario.IdArea" data-url="@Url.Action("CatalogoLaboral", "Reclutamiento")"><option value="">Seleccionar área</option></select>
+        <span asp-validation-for="Formulario.IdArea" class="text-danger"></span>
     </div>
-    <div class="col-12">
-        <label asp-for="Formulario.Experiencia" class="form-label required">Experiencia laboral</label>
-        <textarea asp-for="Formulario.Experiencia" placeholder="Detalle de experiencia" class="form-control" rows="2" maxlength="1000"></textarea>
-        <span asp-validation-for="Formulario.Experiencia" class="text-danger"></span>
+    <div class="col-12 col-md-6 col-lg-8">
+        <label asp-for="Formulario.IdPuesto" class="form-label required">Puesto al que postula</label>
+        <select asp-for="Formulario.IdPuesto" id="reclutamientoPuesto" class="form-select" data-seleccion="@Model.Formulario.IdPuesto"><option value="">Seleccionar puesto</option></select>
+        <span asp-validation-for="Formulario.IdPuesto" class="text-danger"></span>
+        <div id="catalogoLaboralAviso" class="form-text" role="status"></div>
     </div>
-    <div class="col-md-6">
+    <div class="col-12 col-md-6 col-lg-4">
         <label asp-for="Formulario.ActualmenteTrabaja" class="form-label required">Actualmente trabaja</label>
         <select asp-for="Formulario.ActualmenteTrabaja" class="form-select">
             <option value="">Seleccionar</option><option value="true">Sí</option><option value="false">No</option>
         </select>
         <span asp-validation-for="Formulario.ActualmenteTrabaja" class="text-danger"></span>
     </div>
-    <div class="col-md-6">
+    <div class="col-12 col-md-6 col-lg-4">
         <label asp-for="Formulario.Disponibilidad" class="form-label required">Disponibilidad</label>
         <select asp-for="Formulario.Disponibilidad" class="form-select">
             <option value="">Seleccionar disponibilidad</option>
@@ -142,7 +157,12 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
         </select>
         <span asp-validation-for="Formulario.Disponibilidad" class="text-danger"></span>
     </div>
-    <div class="col-md-6">
+    <div class="col-12 col-md-6 col-lg-4">
+        <label asp-for="Formulario.PretensionSalarial" class="form-label">Pretensión salarial (S/) <span class="text-muted fs-7">(opcional)</span></label>
+        <input asp-for="Formulario.PretensionSalarial" class="form-control" />
+        <span asp-validation-for="Formulario.PretensionSalarial" class="text-danger"></span>
+    </div>
+    <div class="col-12 col-md-6">
         <label asp-for="Formulario.CursoSucamec" class="form-label required">Curso SUCAMEC</label>
         <select asp-for="Formulario.CursoSucamec" class="form-select">
             <option value="">Seleccionar estado del curso</option>
@@ -153,15 +173,26 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
         </select>
         <span asp-validation-for="Formulario.CursoSucamec" class="text-danger"></span>
     </div>
-    <div class="col-md-6">
-        <label asp-for="Formulario.PretensionSalarial" class="form-label">Pretensión salarial (S/) <span class="text-muted fs-7">(opcional)</span></label>
-        <input asp-for="Formulario.PretensionSalarial" class="form-control" />
-        <span asp-validation-for="Formulario.PretensionSalarial" class="text-danger"></span>
+    <div class="col-12 col-md-6">
+        <label asp-for="Formulario.LicenciaL4" class="form-label required">Licencia L4</label>
+        <select asp-for="Formulario.LicenciaL4" class="form-select">
+            <option value="">Seleccionar</option>
+            <option value="true">Sí</option>
+            <option value="false">No</option>
+        </select>
+        <span asp-validation-for="Formulario.LicenciaL4" class="text-danger"></span>
+    </div>
+    <div class="col-12">
+        <label asp-for="Formulario.Experiencia" class="form-label required">Experiencia laboral</label>
+        <textarea asp-for="Formulario.Experiencia" placeholder="Detalle de experiencia" class="form-control" rows="2" maxlength="1000"></textarea>
+        <span asp-validation-for="Formulario.Experiencia" class="text-danger"></span>
     </div>
 </div></div>
+<div id="entrevistaFichaGrupo" class="rc-section d-none"><h5 class="rc-heading"><i class="ki-outline ki-calendar fs-3 text-primary" aria-hidden="true"></i>Programación de entrevista</h5><div class="row g-3"><div class="col-12 col-md-4"><label asp-for="Formulario.FechaEntrevista" class="form-label required">Fecha de entrevista</label><input asp-for="Formulario.FechaEntrevista" asp-format="{0:yyyy-MM-dd}" type="date" id="entrevistaFicha" class="form-control" /><span asp-validation-for="Formulario.FechaEntrevista" class="text-danger"></span></div><div class="col-12 col-md-4"><fieldset id="tipoEntrevistaFicha"><legend class="form-label required fs-6">Tipo de entrevista</legend><div class="d-flex flex-wrap gap-4 py-2"><div class="form-check form-check-custom"><input asp-for="Formulario.TipoEntrevista" type="radio" value="Presencial" id="tipoEntrevistaFicha-Presencial" class="form-check-input" data-tipo-entrevista /><label for="tipoEntrevistaFicha-Presencial" class="form-check-label">Presencial</label></div><div class="form-check form-check-custom"><input asp-for="Formulario.TipoEntrevista" type="radio" value="Virtual" id="tipoEntrevistaFicha-Virtual" class="form-check-input" data-tipo-entrevista /><label for="tipoEntrevistaFicha-Virtual" class="form-check-label">Virtual</label></div></div></fieldset><span asp-validation-for="Formulario.TipoEntrevista" class="text-danger"></span></div><div class="col-12 col-md-4 d-none" data-empresa-grupo><label for="empresaEntrevistaFicha" class="form-label required">Empresa de entrevista</label><select name="Formulario.IdEmpresaEntrevista" id="empresaEntrevistaFicha" class="form-select" data-empresa data-seleccion="@Model.Formulario.IdEmpresaEntrevista" disabled><option value="">Seleccionar empresa</option></select><span asp-validation-for="Formulario.IdEmpresaEntrevista" class="text-danger"></span></div><div class="col-12 d-none" data-direccion-grupo><label for="direccionEntrevistaFicha" class="form-label">Dirección de la entrevista</label><input id="direccionEntrevistaFicha" class="form-control form-control-solid" data-direccion readonly/><div class="form-text" data-empresa-aviso>Comunicar esta dirección al candidato.</div></div></div></div>
+<div class="rc-section d-none"><label asp-for="Formulario.Observaciones" class="form-label">Observaciones <span class="text-muted fs-7">(opcional)</span></label><textarea asp-for="Formulario.Observaciones" placeholder="Observaciones del reclutador" class="form-control" rows="2"></textarea></div>
 <div id="avisoNumeroIncorrecto" class="alert alert-light-warning mt-4 d-none">Número incorrecto: se registrará el intento sin programar otra llamada. Se conserva la bitácora.</div>
 </div>
-<div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar llamada</button></div>
+<div class="modal-footer"><span class="text-muted fs-7 me-auto">* Campos obligatorios</span><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar llamada</button></div>
 </form></div></div></div>
 <script>
  document.addEventListener('DOMContentLoaded', function(){
@@ -188,8 +219,81 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
  const periodo=document.getElementById('periodo'), desde=document.getElementById('desde'), hasta=document.getElementById('hasta');
  function fechas(){desde.disabled=hasta.disabled=periodo.value!=='personalizado';} periodo.addEventListener('change',fechas); fechas();
  const origen=document.getElementById('origen'), detalle=document.getElementById('detalleOrigen'), campo=detalle.querySelector('input');
- function procedencia(){const visible=!!document.getElementById('resultadoLlamada').value && ['Referidos','Otros'].includes(origen.value);detalle.classList.toggle('d-none',!visible);campo.disabled=!visible;campo.required=origen.value==='Otros';document.getElementById('labelOrigen').textContent=origen.value==='Referidos'?'Nombre del referente':'Especificar procedencia';} origen.addEventListener('change',procedencia);procedencia();
+ function valorRadio(grupo){return grupo.querySelector('input[type="radio"]:checked')?.value || "";}
+ function seleccionarRadio(grupo,valor){grupo.querySelectorAll('input[type="radio"]').forEach(r=>r.checked=r.value===valor);}
+ function procedencia(){const visible=valorRadio(document.getElementById('resultadoLlamada'))==='Contestó' && ['Referidos','Otros'].includes(origen.value);detalle.classList.toggle('d-none',!visible);campo.disabled=!visible;campo.required=visible&&origen.value==='Otros';document.getElementById('labelOrigen').textContent=origen.value==='Referidos'?'Nombre del referente':'Especificar procedencia';} origen.addEventListener('change',procedencia);procedencia();
  const resultado=document.getElementById('resultadoLlamada');
+ const avisoProcedencias=document.getElementById('catalogoProcedenciasAviso');
+ let versionProcedencias=0, cargandoProcedencias=false;
+ async function cargarCatalogoProcedencias(){
+     const version=++versionProcedencias, seleccion=origen.value||origen.dataset.seleccion||'';
+     origen.dataset.seleccion='';
+     cargandoProcedencias=true;
+     origen.disabled=true;
+     origen.replaceChildren(new Option('',''));
+     if(window.jQuery) window.jQuery(origen).trigger('change'); else procedencia();
+     avisoProcedencias.textContent='Cargando procedencias...';
+     try {
+         const resp=await fetch(origen.dataset.url,{cache:'no-store'});
+         if(!resp.ok) throw Error();
+         const datos=await resp.json();
+         if(!Array.isArray(datos)||!datos.every(x=>typeof x==='string')) throw Error();
+         if(version!==versionProcedencias) return;
+         for(const nombre of datos) origen.add(new Option(nombre,nombre));
+         origen.value=seleccion;
+         avisoProcedencias.textContent=!datos.length?'No hay procedencias habilitadas para reclutamiento.':(seleccion&&!origen.value?'La procedencia anterior ya no está habilitada. Selecciona nuevamente.':'');
+         if(window.jQuery) window.jQuery(origen).trigger('change'); else procedencia();
+     }catch(e){if(version===versionProcedencias) avisoProcedencias.textContent='No se pudo cargar el catálogo de procedencias. Cierra y vuelve a abrir la ficha para reintentar.';}
+     finally{if(version===versionProcedencias){cargandoProcedencias=false;origen.disabled=valorRadio(resultado)!=='Contestó';}}
+ }
+ origen.closest('form').addEventListener('submit',e=>{
+     if(valorRadio(resultado)==='Contestó' && (cargandoProcedencias||!origen.value)){
+         e.preventDefault(); avisoProcedencias.textContent='Selecciona una procedencia habilitada para reclutamiento.';
+     }
+ });
+ const areaLaboral=document.getElementById('reclutamientoArea'), puestoLaboral=document.getElementById('reclutamientoPuesto');
+ const avisoLaboral=document.getElementById('catalogoLaboralAviso');
+ let catalogoLaboral=[], versionLaboral=0, cargandoLaboral=false;
+ function estadoLaboral(){
+     const aplica=valorRadio(resultado)==='Contestó';
+     areaLaboral.disabled=!aplica||cargandoLaboral;
+     puestoLaboral.disabled=!aplica||cargandoLaboral||!areaLaboral.value;
+     areaLaboral.required=puestoLaboral.required=aplica;
+ }
+ function llenarPuestos(seleccion=''){
+     puestoLaboral.replaceChildren(new Option('Seleccionar puesto',''));
+     for(const p of catalogoLaboral.filter(x=>String(x.idArea)===areaLaboral.value))
+         puestoLaboral.add(new Option(p.puesto,String(p.idPuesto)));
+     puestoLaboral.value=seleccion;
+     estadoLaboral();
+ }
+ areaLaboral.addEventListener('change',()=>llenarPuestos());
+ async function cargarCatalogoLaboral(){
+     const version=++versionLaboral;
+     const a=areaLaboral.value||areaLaboral.dataset.seleccion||'', p=puestoLaboral.value||puestoLaboral.dataset.seleccion||'';
+     areaLaboral.dataset.seleccion=puestoLaboral.dataset.seleccion='';
+     cargandoLaboral=true; catalogoLaboral=[]; areaLaboral.replaceChildren(new Option('Seleccionar área','')); llenarPuestos();
+     avisoLaboral.textContent='Cargando áreas y puestos...'; estadoLaboral();
+     try{
+         const resp=await fetch(areaLaboral.dataset.url,{cache:'no-store'});
+         if(!resp.ok)throw Error();
+         const datos=await resp.json();
+         if(!Array.isArray(datos))throw Error();
+         if(version!==versionLaboral)return;
+         catalogoLaboral=datos;
+         const areas=new Map(datos.map(x=>[String(x.idArea),x.area]));
+         for(const [id,nombre] of areas)areaLaboral.add(new Option(nombre,id));
+         areaLaboral.value=a;
+         llenarPuestos(p);
+         avisoLaboral.textContent=!datos.length?'No hay áreas y puestos habilitados para reclutamiento.':(a&&!areaLaboral.value||p&&!puestoLaboral.value)?'La selección anterior ya no está disponible. Selecciona nuevamente.':'';
+     }catch(e){if(version===versionLaboral)avisoLaboral.textContent='No se pudo cargar el catálogo. Cierra y vuelve a abrir la ficha para reintentar.';}
+     finally{if(version===versionLaboral){cargandoLaboral=false;estadoLaboral();}}
+ }
+ areaLaboral.closest('form').addEventListener('submit',e=>{
+     if(valorRadio(resultado)==='Contestó' && (cargandoLaboral||!areaLaboral.value||!puestoLaboral.value)){
+         e.preventDefault(); avisoLaboral.textContent='Selecciona un área y un puesto habilitados para reclutamiento.';
+     }
+ });
  function reglasResultado(valor, controlesInteres, fecha, observaciones) {
      const contesto = valor === 'Contestó';
      const reintentar = ['No contesta','Volver a llamar','Ocupado'].includes(valor);
@@ -199,37 +303,95 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
      fecha.parentElement.querySelector('label').classList.toggle('required', reintentar);
      fecha.min = '@DateTime.UtcNow.AddHours(-5).ToString("yyyy-MM-dd")';
      controlesInteres.forEach(c => {
-         if (!contesto) { if(c.type==='radio') c.checked=c.value==='Pendiente'; else c.value='Pendiente'; }
+         if (!contesto) c.checked=false;
+         c.required=contesto;
          c.disabled=!contesto;
      });
      fecha.disabled=!reintentar;
      fecha.required=reintentar;
      if(fecha.disabled) fecha.value='';
+     observaciones.required=false;
      observaciones.disabled=!(contesto || reintentar);
      if(observaciones.disabled) observaciones.value='';
  }
+ const catalogosEmpresa = new WeakMap();
+ function actualizarEmpresa(grupo, mostrar){
+     const select=grupo.querySelector('[data-empresa]');
+     const direccion=grupo.querySelector('[data-direccion]');
+     const aviso=grupo.querySelector('[data-empresa-aviso]');
+     const tipos=Array.from(grupo.querySelectorAll('[data-tipo-entrevista]'));
+     const presencial=mostrar && tipos.some(t=>t.value==='Presencial' && (t.type!=='radio'||t.checked));
+     grupo.querySelector('[data-empresa-grupo]').classList.toggle('d-none',!presencial);
+     grupo.querySelector('[data-direccion-grupo]').classList.toggle('d-none',!presencial);
+     select.disabled=!presencial; select.required=presencial;
+     if(!presencial){select.value='';select.dataset.seleccion='';direccion.value='';select.setCustomValidity('');return;}
+     const lista=catalogosEmpresa.get(grupo);
+     const item=lista?.find(x=>String(x.id)===select.value);
+     direccion.value=item?.direccion||'';
+     select.setCustomValidity(!lista?'No se pudo cargar el catálogo de empresas.':item&&!item.direccion?.trim()?'La empresa no tiene dirección registrada.':'');
+     aviso.textContent=!lista?'Catálogo de empresas no disponible.':item&&!item.direccion?.trim()?'La empresa no tiene dirección registrada.':'Comunicar esta dirección al candidato.';
+ }
+ async function cargarEmpresas(grupo){
+     const select=grupo.querySelector('[data-empresa]');
+     const seleccion=select.value||select.dataset.seleccion||'';
+     catalogosEmpresa.delete(grupo);
+     select.replaceChildren(new Option('Seleccionar empresa',''));
+     try {
+         const resp=await fetch('@Url.Action("CatalogoEmpresasEntrevista","Reclutamiento")',{cache:'no-store'});
+         if(!resp.ok)throw Error();
+         const lista=await resp.json(); if(!Array.isArray(lista))throw Error();
+         catalogosEmpresa.set(grupo,lista);
+         lista.forEach(x=>select.add(new Option(x.nombre,String(x.id))));
+         if(!grupo.classList.contains('d-none') && grupo.querySelector('[data-empresa-grupo]').classList.contains('d-none')===false)select.value=seleccion;
+     } catch(e){catalogosEmpresa.delete(grupo);}
+     select.dataset.seleccion='';
+     actualizarEmpresa(grupo,!grupo.classList.contains('d-none'));
+ }
+ for(const id of ['entrevistaFichaGrupo','entrevistaIntentoGrupo']){
+     const grupo=document.getElementById(id);
+     grupo.addEventListener('change',e=>{if(e.target.matches('[data-tipo-entrevista],[data-empresa]'))actualizarEmpresa(grupo,!grupo.classList.contains('d-none'));});
+     grupo.closest('.modal').addEventListener('shown.bs.modal',()=>cargarEmpresas(grupo));
+ }
+ function reglasEntrevista(valor, controles, id, grupo){
+     const mostrar=valor==='Contestó' && controles.some(c=>c.checked && c.value==='Sí');
+     const campo=document.getElementById(id);
+     document.getElementById(grupo).classList.toggle('d-none',!mostrar);
+     campo.disabled=!mostrar; campo.required=mostrar;
+     campo.min='@DateTime.UtcNow.AddHours(-5).ToString("yyyy-MM-dd")';
+     const tipos=document.getElementById(grupo).querySelectorAll('[data-tipo-entrevista]');
+     tipos.forEach(tipo=>{
+         tipo.disabled=!mostrar; tipo.required=mostrar;
+         if(!mostrar){if(tipo.type==='radio') tipo.checked=false; else tipo.value='';}
+     });
+     if(!mostrar) campo.value='';
+     actualizarEmpresa(document.getElementById(grupo),mostrar);
+ }
  function seguimiento(){
-     const completa=resultado.value==='Contestó';
-     const elegido=!!resultado.value;
-     document.getElementById('datosCandidato').classList.toggle('d-none', !elegido);
+     const completa=valorRadio(resultado)==='Contestó';
+     const elegido=!!valorRadio(resultado);
+     document.getElementById('datosCandidato').classList.toggle('d-none', !completa);
      document.getElementById('datosLaborales').classList.toggle('d-none', !completa);
-     document.getElementById('avisoNumeroIncorrecto').classList.toggle('d-none', resultado.value!=='Número incorrecto');
+     document.getElementById('avisoNumeroIncorrecto').classList.toggle('d-none', valorRadio(resultado)!=='Número incorrecto');
      resultado.closest('form').querySelector('[type=submit]').disabled=!elegido;
-     origen.disabled=!elegido;
-     origen.required=elegido;
+     origen.disabled=!completa||cargandoProcedencias;
+     origen.required=completa;
+     // El celular se conserva y se envía aunque la ficha esté oculta.
+     celular.required=completa;
      procedencia();
      if(!elegido){campo.disabled=true;campo.required=false;}
-     reglasResultado(resultado.value, Array.from(document.querySelectorAll('[name="Formulario.Interes"]')), document.getElementById('proxima'), document.querySelector('[name="Formulario.Observaciones"]'));
-     const obligatorios=['Nombres','Puesto','Experiencia','ActualmenteTrabaja','Disponibilidad','CursoSucamec'];
-     for(const nombre of ['TipoDocumento','Dni','Edad','Nombres','Apellidos','IdDistrito','Puesto','Experiencia','ActualmenteTrabaja','Disponibilidad','CursoSucamec','PretensionSalarial']){
+     reglasResultado(valorRadio(resultado), Array.from(document.querySelectorAll('[name="Formulario.Interes"]')), document.getElementById('proxima'), document.querySelector('[name="Formulario.Observaciones"]'));
+     reglasEntrevista(valorRadio(resultado), Array.from(document.querySelectorAll('[name="Formulario.Interes"]')), "entrevistaFicha", "entrevistaFichaGrupo");
+     const obligatorios=['Nombres','Dni','Apellidos','IdArea','IdPuesto','Experiencia','ActualmenteTrabaja','Disponibilidad','CursoSucamec','LicenciaL4'];
+     for(const nombre of ['TipoDocumento','Dni','Edad','Nombres','Apellidos','IdDistrito','IdArea','IdPuesto','Experiencia','ActualmenteTrabaja','Disponibilidad','CursoSucamec','LicenciaL4','PretensionSalarial']){
          const control=document.querySelector('[name="Formulario.'+nombre+'"]');
          control.disabled=!completa;
-         if(!control.closest('#datosLaborales')) control.closest('.col-md-6').classList.toggle('d-none',!completa);
+         if(!control.closest('#datosLaborales')) control.closest('.candidato-campo').classList.toggle('d-none',!completa);
          control.required=completa && obligatorios.includes(nombre);
          if(obligatorios.includes(nombre)) control.closest('div')?.querySelector('label')?.classList.toggle('required',completa);
      }
+     estadoLaboral();
  }
- resultado.addEventListener('change',seguimiento);seguimiento();
+ resultado.addEventListener('change',seguimiento);document.querySelectorAll('[name="Formulario.Interes"]').forEach(c=>c.addEventListener('change',seguimiento));seguimiento();
  const distrito = document.getElementById('reclutamientoDistrito');
  const modalLlamada = document.getElementById('modalLlamada');
  function iniciarDistrito() {
@@ -275,6 +437,8 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
  modalLlamada.addEventListener('shown.bs.modal', function () {
      iniciarDistrito();
      iniciarProcedencia();
+     cargarCatalogoProcedencias();
+     cargarCatalogoLaboral();
  });
  const buscador = document.getElementById('buscarCelular'), estadoCel = document.getElementById('estadoCelular');
  const botonBuscar = document.getElementById('buscarNumero');
@@ -282,8 +446,10 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
  let versionConsulta = 0, consultando = false, candidatoIntento = null;
  function limpiarFicha(numero){
    modalLlamada.querySelector('form').reset();
-   resultado.value=''; celular.value=numero;
-   distrito.value=''; origen.value='';
+   seleccionarRadio(resultado,''); celular.value=numero;
+   distrito.value=''; origen.value=''; origen.dataset.seleccion='';
+   areaLaboral.dataset.seleccion=puestoLaboral.dataset.seleccion='';
+   areaLaboral.value=''; llenarPuestos();
    if(window.jQuery){window.jQuery(distrito).val(null).trigger('change');window.jQuery(origen).val(null).trigger('change');}
    configurarDocumento(false); seguimiento();
  }
@@ -302,6 +468,7 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
      const d=await resp.json();
      if(version!==versionConsulta||buscador.value!==numero)return;
      if(typeof d.existe!=='boolean')throw Error();
+     if(d.existe&&!d.puedeReintentar){estadoCel.textContent=d.puedeCitar?(d.entrevista?'Candidato citado: '+d.entrevista+'. Pendiente de evaluación por Selección.':'Contacto completado. Pendiente de Selección.'):'Contacto finalizado. No corresponde registrar otra llamada.';return;}
      const destino=d.existe?'modalIntento':'modalLlamada';
      if(d.existe){candidatoIntento=d;prepararIntento(numero,false);document.querySelector('#modalIntento .modal-title').textContent='Registrar intento N.º '+(d.intentos+1);}
      else {limpiarFicha(numero);}
@@ -314,19 +481,20 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
  botonBuscar.addEventListener('click',consultarYContinuar);
  buscador.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();consultarYContinuar();}});
  function cambiarModal(destino){modalBuscar.addEventListener('hidden.bs.modal',()=>bootstrap.Modal.getOrCreateInstance(document.getElementById(destino)).show(),{once:true});bootstrap.Modal.getOrCreateInstance(modalBuscar).hide();}
- function prepararIntento(numero, nuevo){const modal=document.getElementById('modalIntento');modal.querySelector('form').reset(); document.getElementById('intentoCelular').value=numero;document.getElementById('intentoTexto').textContent=numero;document.getElementById('intentoOrigen').classList.toggle('d-none',!nuevo);document.querySelector('#intentoOrigen select').required=nuevo;const r=document.getElementById('intentoResultado');r.value='';r.querySelector('option[value="Contestó"]')?.removeAttribute('disabled'); for(const o of r.options)if(o.text==='Contestó')o.disabled=nuevo;seguimientoIntento();}
+ function prepararIntento(numero, nuevo){const modal=document.getElementById('modalIntento');modal.querySelector('form').reset(); document.getElementById('intentoCelular').value=numero;document.getElementById('intentoTexto').textContent=numero;document.getElementById('intentoOrigen').classList.toggle('d-none',!nuevo);document.querySelector('#intentoOrigen select').required=nuevo;const r=document.getElementById('intentoResultado');seleccionarRadio(r,'');r.querySelectorAll('input[type=radio]').forEach(o=>o.disabled=nuevo&&o.value==='Contestó');seguimientoIntento();}
  document.querySelectorAll('.intento-directo').forEach(b=>b.addEventListener('click',()=>{candidatoIntento={nombre:b.dataset.nombre,procedencia:b.dataset.origen,detalleProcedencia:b.dataset.detalle};prepararIntento(b.dataset.celular,false);document.querySelector('#modalIntento .modal-title').textContent='Registrar nuevo intento';document.getElementById('modalIntentoAviso').classList.add('d-none');}));
  function seguimientoIntento(){
      const modal=document.getElementById('modalIntento');
-     modal.querySelector('[type=submit]').disabled=!document.getElementById('intentoResultado').value;
-     reglasResultado(document.getElementById('intentoResultado').value, [modal.querySelector('[name="interes"]')], document.getElementById('intentoFecha'), modal.querySelector('[name="observaciones"]'));
+     modal.querySelector('[type=submit]').disabled=!valorRadio(document.getElementById('intentoResultado'));
+     reglasResultado(valorRadio(document.getElementById('intentoResultado')), Array.from(modal.querySelectorAll('[name="interes"]')), document.getElementById('intentoFecha'), modal.querySelector('[name="observaciones"]'));
+     reglasEntrevista(valorRadio(document.getElementById('intentoResultado')), Array.from(modal.querySelectorAll('[name="interes"]')), 'entrevistaIntento', 'entrevistaIntentoGrupo');
  }
  document.getElementById('intentoResultado').addEventListener('change',function(){
      seguimientoIntento();
-     if(this.value!=='Contestó' || !candidatoIntento || (candidatoIntento.nombre||'').trim()) return;
+     if(valorRadio(this)!=='Contestó' || !candidatoIntento || (candidatoIntento.nombre||'').trim()) return;
      const modal=document.getElementById('modalIntento');
      limpiarFicha(document.getElementById('intentoCelular').value);
-     resultado.value='Contestó'; origen.value=candidatoIntento.procedencia||'';
+     seleccionarRadio(resultado,'Contestó'); origen.dataset.seleccion=candidatoIntento.procedencia||''; origen.value=candidatoIntento.procedencia||'';
      if(window.jQuery) window.jQuery(origen).trigger('change');
      campo.value=candidatoIntento.detalleProcedencia||'';
      seguimiento();
@@ -334,6 +502,7 @@ var color = r.Resultado == "Contestó" ? "success" : r.Resultado == "Volver a ll
      modal.addEventListener('hidden.bs.modal',()=>bootstrap.Modal.getOrCreateInstance(modalLlamada).show(),{once:true});
      bootstrap.Modal.getOrCreateInstance(modal).hide();
  });
+ document.querySelectorAll('#modalIntento [name="interes"]').forEach(c=>c.addEventListener('change',seguimientoIntento));
  seguimientoIntento();
  if (@(Model.AbrirModal ? "true" : "false") && window.bootstrap) bootstrap.Modal.getOrCreateInstance(document.getElementById('modalLlamada')).show();
  });

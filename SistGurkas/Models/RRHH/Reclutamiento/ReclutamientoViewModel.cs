@@ -7,11 +7,11 @@ namespace SistGurkas.Models.RRHH.Reclutamiento;
 
 public static class CatalogosReclutamiento
 {
-    public static readonly string[] Procedencias = { "Facebook", "CompuTrabajo", "Referidos", "Cedrick", "Página", "Feria", "Sucamec", "Ex Trabajador", "Rebuscados", "Chat Bot", "WhatsApp", "JP", "TikTok", "Valery", "Propio", "Pandape", "Indeed", "Otros" };
     public static readonly string[] Resultados = { "Contestó", "No contesta", "Volver a llamar", "Número incorrecto", "Ocupado" };
     public static readonly string[] Disponibilidades = { "Inmediata", "En 3 días", "En 7 días", "En 15 días", "En 30 días", "Previa coordinación", "No disponible", "Por confirmar" };
     public static readonly string[] CursosSucamec = { "No tiene", "Vigente", "Vencido", "Sin información" };
-    public static readonly string[] Intereses = { "Sí", "No", "Pendiente" };
+    public static readonly string[] ResultadosRegistro = { "Contestó", "No contesta", "Número incorrecto" };
+    public static readonly string[] Intereses = { "Sí", "No" };
 }
 public class RegistroLlamadaRequest : IValidatableObject
 {
@@ -23,25 +23,38 @@ public class RegistroLlamadaRequest : IValidatableObject
     [Range(18, 120)] public int? Edad { get; set; }
     [Range(1, int.MaxValue)] public int? IdDistrito { get; set; }
     [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public string? Distrito { get; set; }
-    [Required] public string Procedencia { get; set; } = "";
+    public string Procedencia { get; set; } = "";
     [StringLength(150)] public string? DetalleProcedencia { get; set; }
-    [StringLength(100)] public string? Puesto { get; set; }
+    [Range(1, int.MaxValue)] public int? IdArea { get; set; }
+    [Range(1, int.MaxValue)] public int? IdPuesto { get; set; }
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public string? Area { get; set; }
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public string? Puesto { get; set; }
     [StringLength(1000)] public string? Experiencia { get; set; }
      public bool? ActualmenteTrabaja { get; set; }
     [Range(0, 1000000)] public decimal? PretensionSalarial { get; set; }
     [StringLength(100)] public string? Disponibilidad { get; set; }
     [StringLength(20)] public string? CursoSucamec { get; set; }
+    public bool? LicenciaL4 { get; set; }
     [Required] public string Resultado { get; set; } = "";
-    [Required] public string Interes { get; set; } = "Pendiente";
+    public string? Interes { get; set; }
     public DateTime? ProximaLlamada { get; set; }
+    public DateTime? FechaEntrevista { get; set; }
+    public string? TipoEntrevista { get; set; }
+    public int? IdEmpresaEntrevista { get; set; }
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public string? NombreEmpresaEntrevista { get; set; }
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public string? DireccionEntrevista { get; set; }
     [StringLength(2000)] public string? Observaciones { get; set; }
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Resultado == "Contestó")
         {
-            foreach (var campo in new[] { (nameof(Nombres), Nombres), (nameof(Puesto), Puesto), (nameof(Experiencia), Experiencia), (nameof(Disponibilidad), Disponibilidad), (nameof(CursoSucamec), CursoSucamec) })
+            if (string.IsNullOrWhiteSpace(Procedencia)) yield return new ValidationResult("Selecciona una procedencia.", new[] { nameof(Procedencia) });
+            if (!IdArea.HasValue) yield return new ValidationResult("Selecciona un área.", new[] { nameof(IdArea) });
+            if (!IdPuesto.HasValue) yield return new ValidationResult("Selecciona un puesto.", new[] { nameof(IdPuesto) });
+            foreach (var campo in new[] { (nameof(Nombres), Nombres), (nameof(Dni), Dni), (nameof(Apellidos), Apellidos), (nameof(Experiencia), Experiencia), (nameof(Disponibilidad), Disponibilidad), (nameof(CursoSucamec), CursoSucamec) })
                 if (string.IsNullOrWhiteSpace(campo.Item2)) yield return new ValidationResult("Completa este campo cuando el candidato contesta.", new[] { campo.Item1 });
             if (!ActualmenteTrabaja.HasValue) yield return new ValidationResult("Indica si actualmente trabaja.", new[] { nameof(ActualmenteTrabaja) });
+            if (!LicenciaL4.HasValue) yield return new ValidationResult("Indica si tiene licencia L4.", new[] { nameof(LicenciaL4) });
         }
         if (string.IsNullOrEmpty(Dni)) yield break;
         var patron = TipoDocumento == "DNI" ? "^[0-9]{8}$" : "^[A-Za-z0-9]{1,12}$";
@@ -54,6 +67,10 @@ public class LlamadaRegistro : RegistroLlamadaRequest
     public long Id { get; set; }
     public string UsuarioId { get; set; } = "";
     public DateTime FechaHora { get; set; }
+    public DateTime? EntrevistaReprogramada { get; set; }
+    public DateTime? EntrevistaVigente => EntrevistaReprogramada ?? FechaEntrevista;
+    public bool PuedeReintentar => Resultado == "No contesta" || Resultado == "Volver a llamar" || Resultado == "Ocupado";
+    public bool PuedeCitar => Resultado == "Contestó" && Interes == "Sí";
 }
 public class ReclutamientoViewModel
 {
@@ -62,6 +79,8 @@ public class ReclutamientoViewModel
     public string Periodo { get; set; } = "hoy";
     public string? Buscar { get; set; }
     public string? Procedencia { get; set; }
+    public List<string> ProcedenciasFiltro { get; set; } = new();
+    public List<string> ProcedenciasActivas { get; set; } = new();
     public string? Resultado { get; set; }
     public string Usuario { get; set; } = "";
     public List<LlamadaRegistro> PeriodoRegistros { get; set; } = new();
@@ -73,6 +92,6 @@ public class ReclutamientoViewModel
     public int Total => PeriodoRegistros.Count;
     public int Contestaron => PeriodoRegistros.Count(x => x.Resultado == "Contestó");
     public int SinRespuesta => PeriodoRegistros.Count(x => x.Resultado == "No contesta");
-    public int Pendientes => PeriodoRegistros.Count(x => x.Resultado == "Volver a llamar");
+    public int Pendientes => PeriodoRegistros.Count(x => x.ProximaLlamada.HasValue && (x.Resultado == "No contesta" || x.Resultado == "Volver a llamar" || x.Resultado == "Ocupado"));
     public decimal Tasa => Total == 0 ? 0 : Math.Round(100m * Contestaron / Total, 1);
 }

@@ -1,0 +1,76 @@
+@using SistGurkas.Models.Configuracion.Reclutamiento
+@model ProcedenciasViewModel
+@{ ViewData["Title"] = "Procedencias"; }
+<div id="procRoot" data-datos="@Url.Action("Datos","Procedencias")" data-estado="@Url.Action("Estado","Procedencias")">
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-4 mb-6">
+ <div><h1 class="fw-bold text-gray-900 mb-1">Procedencias</h1><div class="text-muted">Administra las fuentes de captación de candidatos.</div></div>
+ <button type="button" class="btn btn-primary" id="procNuevo"><i class="ki-duotone ki-plus fs-2"></i> Nueva procedencia</button>
+</div>
+<div class="row g-4 mb-5">
+ @foreach(var k in new[]{("Total de procedencias","procTotal","primary"),("Habilitadas","procActivas","success"),("Deshabilitadas","procInactivas","secondary")}){
+ <div class="col-12 col-md-4"><div class="card h-100 border border-gray-200"><div class="card-body p-5"><div class="text-gray-600 fw-semibold">@k.Item1</div><div id="@k.Item2" class="fs-2hx fw-bold text-@k.Item3">0</div></div></div></div> }
+</div>
+<div class="card mb-5"><div class="card-body py-4"><form id="procFiltro" class="row g-3 align-items-end">
+ <div class="col-md-6"><label for="procBuscar" class="form-label">Buscar</label><input id="procBuscar" class="form-control form-control-solid" placeholder="Nombre de procedencia" /></div>
+ <div class="col-md-4"><label for="procEstado" class="form-label">Estado</label><select id="procEstado" class="form-select form-select-solid"><option value="todos">Todos</option><option value="activo">Habilitadas</option><option value="inactivo">Deshabilitadas</option></select></div>
+ <div class="col-md-2"><button class="btn btn-light-primary" type="submit">Filtrar</button></div>
+</form></div></div>
+<div class="card"><div class="card-body py-4"><div class="table-responsive"><table class="table align-middle table-row-dashed fs-6 gy-4"><thead><tr class="text-start text-gray-500 fw-bold fs-7 text-uppercase"><th>ID</th><th>Procedencia</th><th>Reclutamiento</th><th>Acciones</th></tr></thead><tbody id="procFilas"></tbody></table></div>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4"><div class="d-flex align-items-center gap-2"><label for="procTam" class="text-muted fs-7">Mostrar</label><select id="procTam" class="form-select form-select-sm form-select-solid w-auto"><option>10</option><option>25</option><option>50</option><option>100</option></select><span class="text-muted fs-7">registros</span></div><div id="procInfo" class="text-muted fs-7" aria-live="polite"></div><nav aria-label="Paginación"><ul id="procPaginas" class="pagination pagination-sm mb-0"></ul></nav></div></div></div>
+<div class="modal fade" id="procEditar" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="procTitulo"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<div class="modal-header"><h3 class="modal-title" id="procTitulo">Nueva procedencia</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+<form id="procForm" method="post" action="@Url.Action("Guardar","Procedencias")">@Html.AntiForgeryToken()<div class="modal-body"><input type="hidden" name="id" id="procId" value="0"/><label for="procNombre" class="form-label required">Nombre de procedencia</label><input name="nombre" id="procNombre" class="form-control" maxlength="100" required /></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div></form>
+</div></div></div>
+<div class="modal fade" id="procConfirmar" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="procConfirmTitulo"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h3 class="modal-title" id="procConfirmTitulo"></h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body text-center"><i class="ki-outline ki-information-5 fs-3x text-warning mb-3"></i><p id="procConfirmTexto" class="fs-5"></p></div><div class="modal-footer justify-content-center"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="button" id="procSi" class="btn btn-primary">Confirmar</button></div></div></div></div>
+<div id="procAvisos" class="position-fixed top-0 end-0 p-4" style="z-index: 1090; max-width: 420px" aria-live="polite"></div>
+<script type="application/json" id="procInicial">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Procedencias, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }))</script>
+</div>
+<script>
+(function(){
+ function iniciar(){
+ const $=id=>document.getElementById(id), root=$('procRoot');
+ if(!root || root.dataset.iniciado) return; root.dataset.iniciado='1';
+ let datos=JSON.parse($('procInicial').textContent), pagina=1, buscar='', estado='todos', ocupado=false, pendiente=null;
+ const form=$('procForm'), editar=new bootstrap.Modal($('procEditar')), confirmar=new bootstrap.Modal($('procConfirmar'));
+ function aviso(ok,msg){
+  if(window.toastr && typeof window.toastr.success==='function'){
+   window.toastr[ok?'success':'error'](msg,ok?'Actualización exitosa':'Atención',{preventDuplicates:false,newestOnTop:true,escapeHtml:true,closeButton:true,progressBar:true,timeOut:4500});
+  }else{
+   const a=document.createElement('div'); a.className='alert shadow alert-'+(ok?'success':'danger'); a.textContent=msg; $('procAvisos').prepend(a); setTimeout(()=>a.remove(),5000);
+  }
+ }
+ function normal(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+ function celda(tr,t){const td=document.createElement('td');td.textContent=t;tr.append(td);return td;}
+ function boton(t,cl,fn){const b=document.createElement('button');b.type='button';b.className=cl;b.textContent=t;b.addEventListener('click',fn);return b;}
+ function render(){
+  $('procTotal').textContent=datos.length; $('procActivas').textContent=datos.filter(x=>x.activo).length; $('procInactivas').textContent=datos.filter(x=>!x.activo).length;
+  const lista=datos.filter(x=>normal(x.nombreProcedencia).includes(normal(buscar))&&(estado==='todos'||x.activo===(estado==='activo'))), tam=Number($('procTam').value), max=Math.max(1,Math.ceil(lista.length/tam)); pagina=Math.min(Math.max(pagina,1),max);
+  const body=$('procFilas');body.replaceChildren();
+  for(const r of lista.slice((pagina-1)*tam,pagina*tam)){
+   const tr=document.createElement('tr');celda(tr,r.idProcedencia);celda(tr,r.nombreProcedencia).className='fw-bold text-gray-800';
+   const td=celda(tr,''), l=document.createElement('label');l.className='form-check form-switch form-check-custom form-check-solid d-inline-flex align-items-center gap-2 mb-0';
+   const sw=document.createElement('input');sw.type='checkbox';sw.className='form-check-input h-20px w-35px';sw.checked=r.activo;sw.disabled=ocupado;sw.setAttribute('role','switch');sw.setAttribute('aria-label','Reclutamiento: '+r.nombreProcedencia);
+   const span=document.createElement('span');span.className='form-check-label text-gray-700 fs-7 fw-semibold ms-0';span.textContent=r.activo?'Habilitado':'Deshabilitado';
+   sw.addEventListener('change',()=>{sw.checked=r.activo;if(ocupado)return;pendiente=r;const accion=r.activo?'deshabilitar':'habilitar';$('procConfirmTitulo').textContent='¿Confirmar '+(r.activo?'deshabilitación':'habilitación')+'?';$('procConfirmTexto').textContent='¿Deseas '+accion+' '+r.nombreProcedencia+' para reclutamiento?';$('procSi').textContent='Sí, '+accion;$('procSi').className='btn btn-'+(r.activo?'danger':'success');confirmar.show();});l.append(sw,span);td.append(l);
+   const b=boton('Editar','btn btn-sm btn-light-primary',()=>abrir(r));b.disabled=ocupado;celda(tr,'').append(b);body.append(tr);
+  }
+  if(!lista.length){const tr=document.createElement('tr');const td=celda(tr,'No se encontraron registros.');td.colSpan=4;td.className='text-center text-muted py-8';body.append(tr);}
+  $('procInfo').textContent=lista.length?'Mostrando '+((pagina-1)*tam+1)+' a '+Math.min(pagina*tam,lista.length)+' de '+lista.length+' registros.':'Mostrando 0 registros.';
+  const nav=$('procPaginas');nav.replaceChildren();function pg(t,n,disabled,active){const li=document.createElement('li');li.className='page-item'+(disabled?' disabled':'')+(active?' active':'');const b=boton(t,'page-link',()=>{pagina=n;render();});b.disabled=disabled;if(active)b.setAttribute('aria-current','page');li.append(b);nav.append(li);}
+  pg('«',1,pagina===1,false);pg('‹',pagina-1,pagina===1,false);for(let i=1;i<=max;i++)pg(String(i),i,false,pagina===i);pg('›',pagina+1,pagina===max,false);pg('»',max,pagina===max,false);
+ }
+ function abrir(r){if(ocupado)return;form.reset();$('procId').value=r?r.idProcedencia:0;$('procNombre').value=r?r.nombreProcedencia:'';$('procTitulo').textContent=r?'Editar procedencia':'Nueva procedencia';editar.show();}
+ async function json(url,op){const res=await fetch(url,{credentials:'same-origin',...op});const obj=await res.json();if(!res.ok||!obj.ok)throw new Error(obj.mensaje||'No se pudo completar la operación.');return obj;}
+ async function guardar(url,fd,modal){if(ocupado)return;ocupado=true;render();const controles=Array.from(form.querySelectorAll('button,input')).concat($('procSi'),$('procNuevo'));controles.forEach(x=>x.disabled=true);let guardado=false;
+  try{const res=await json(url,{method:'POST',body:fd});guardado=true;modal.hide();aviso(true,res.mensaje);try{datos=(await json(root.dataset.datos,{cache:'no-store'})).registros.map(x=>({idProcedencia:x.idProcedencia??x.IdProcedencia,nombreProcedencia:x.nombreProcedencia??x.NombreProcedencia,activo:x.activo??x.Activo}));}catch(e){aviso(false,'El cambio se guardó, pero no se pudo actualizar la tabla. Vuelve a cargar la vista.');}}
+  catch(e){aviso(false,e.message||'No se pudo guardar el cambio.');}
+  finally{ocupado=false;controles.forEach(x=>x.disabled=false);if(guardado)pendiente=null;render();}
+ }
+ $('procNuevo').addEventListener('click',()=>abrir(null)); $('procFiltro').addEventListener('submit',e=>{e.preventDefault();buscar=$('procBuscar').value.trim();estado=$('procEstado').value;pagina=1;render();}); $('procTam').addEventListener('change',()=>{pagina=1;render();});
+ form.addEventListener('submit',e=>{e.preventDefault();if(form.reportValidity())guardar(form.action,new FormData(form),editar);});
+ $('procSi').addEventListener('click',()=>{if(!pendiente||ocupado)return;const fd=new FormData();fd.append('__RequestVerificationToken',form.querySelector('[name="__RequestVerificationToken"]').value);fd.append('id',pendiente.idProcedencia);fd.append('valor',String(!pendiente.activo));guardar(root.dataset.estado,fd,confirmar);});
+ $('procConfirmar').addEventListener('hidden.bs.modal',()=>{if(!ocupado)pendiente=null;});render();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar);else iniciar();
+})();
+</script>
