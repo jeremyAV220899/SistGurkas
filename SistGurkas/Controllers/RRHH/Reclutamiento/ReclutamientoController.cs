@@ -24,6 +24,70 @@ public class ReclutamientoController : Controller
         _config.GetConnectionString("SistGurkas")
         ?? throw new InvalidOperationException("Configura la conexión SQL del catálogo de ubigeo."));
 
+    // V37: consulta informativa; no determina la elegibilidad del postulante.
+    private const string AvisoListaNegra = "POSTULANTE EN LISTA NEGRA";
+    private sealed class IncidenciaDni { public string? nombre { get; set; } public string? motivo { get; set; } public string? observacion { get; set; } public string? fecha { get; set; } }
+    private async Task<List<IncidenciaDni>> ConsultarIncidenciasDni(string dni, CancellationToken ct)
+    {
+        using var cn = ConexionUbigeo();
+        await cn.OpenAsync(ct);
+        using var cmd = cn.CreateCommand();
+        cmd.CommandText = @"SELECT L.ApellidosNombres, M.NombreMotivo, L.Observaciones, L.FechaRegistro
+            FROM dbo.ListaNegra L LEFT JOIN dbo.MotivoListaNegra M ON M.IdMotivoListaNegra = L.IdMotivoListaNegra
+            WHERE L.TipoDocumento = 'DNI' AND L.NumeroDocumento = @dni AND L.Activo = 1
+            ORDER BY L.FechaRegistro DESC, L.IdListaNegra DESC";
+        cmd.Parameters.Add("@dni", SqlDbType.VarChar, 12).Value = dni;
+        using var rd = await cmd.ExecuteReaderAsync(ct);
+        var filas = new List<IncidenciaDni>();
+        while (await rd.ReadAsync(ct)) filas.Add(new IncidenciaDni {
+            nombre = Convert.ToString(rd.GetValue(0)), motivo = Convert.ToString(rd.GetValue(1)),
+            observacion = Convert.ToString(rd.GetValue(2)), fecha = rd.GetDateTime(3).ToString("dd/MM/yyyy")
+        });
+        return filas;
+    }
+
+    [HttpPost("ConsultarListaNegra"), ValidateAntiForgeryToken]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ConsultarListaNegra(string dni, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(UsuarioId)) return Forbid();
+        if (string.IsNullOrEmpty(dni) || !System.Text.RegularExpressions.Regex.IsMatch(dni, "^[0-9]{8}$")) return BadRequest();
+        try { return Json(await ConsultarIncidenciasDni(dni, ct)); }
+        catch (SqlException) { return StatusCode(503); }
+        catch (InvalidOperationException) { return StatusCode(503); }
+    }
+
+    [HttpPost("RegistrarObservacionListaNegra"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> RegistrarObservacionListaNegra(string dni, string celular, string? observaciones, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(UsuarioId)) return Forbid();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(dni ?? "", "^[0-9]{8}$") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(celular ?? "", "^9[0-9]{8}$") || (observaciones?.Length ?? 0) > 2000) return BadRequest();
+        List<IncidenciaDni> filas;
+        try { filas = await ConsultarIncidenciasDni(dni!, ct); }
+        catch (SqlException) { return StatusCode(503); }
+        catch (InvalidOperationException) { return StatusCode(503); }
+        if (filas.Count == 0) return Conflict();
+        var nota = AvisoListaNegra + " - Observación registrada; identidad y contexto por verificar.";
+        foreach (var fila in filas)
+            nota += "\nMotivo registrado: " + fila.motivo + " | Fecha: " + fila.fecha + "\nObservación histórica: " + fila.observacion;
+        if (!string.IsNullOrWhiteSpace(observaciones)) nota += "\nObservaciones adicionales: " + observaciones.Trim();
+        var resumenLista = AvisoListaNegra;
+        foreach (var fila in filas)
+            resumenLista += "\nMotivo: " + fila.motivo + "\nObservación: " + fila.observacion;
+        lock (Gate)
+        {
+            var anterior = Datos.LastOrDefault(x => x.UsuarioId == UsuarioId && x.Celular == celular);
+            if (anterior != null && (!anterior.PuedeReintentar || anterior.SoloObservacionListaNegra)) return Conflict();
+            Datos.Add(new LlamadaRegistro { Id = ++Secuencia, UsuarioId = UsuarioId!, FechaHora = Ahora,
+                TipoDocumento = "DNI", Dni = dni, Celular = celular!, Nombres = filas[0].nombre,
+                Procedencia = anterior?.Procedencia ?? "", DetalleProcedencia = anterior?.DetalleProcedencia,
+                Resultado = "Contestó", Observaciones = nota, ResumenObservacionListaNegra = resumenLista, SoloObservacionListaNegra = true });
+        }
+        TempData["Exito"] = "Observación registrada en la bitácora. La postulación puede continuar.";
+        return Json(new { ok = true });
+    }
+
     [HttpGet("CatalogoEmpresasEntrevista")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> CatalogoEmpresasEntrevista(CancellationToken ct)
@@ -194,17 +258,24 @@ public class ReclutamientoController : Controller
         if (h < d) { ModelState.AddModelError("", "El rango de fechas no es válido."); (d,h) = (hoy,hoy); }
         List<LlamadaRegistro> propias;
         lock (Gate) propias = Datos.Where(x => x.UsuarioId == UsuarioId).OrderByDescending(x => x.FechaHora).ThenByDescending(x => x.Id).ToList();
+        // Metas temporales por usuario autenticado, independientes del filtro del listado.
+        var llamadasHoy = propias.Where(x => x.FechaHora.Date == hoy).ToList();
+        var citadosHoy = llamadasHoy.Where(x => x.FechaEntrevista.HasValue && x.Resultado == "Contestó" && x.Interes == "Sí" && !x.SoloObservacionListaNegra)
+            .Select(x => string.IsNullOrWhiteSpace(x.Dni) ? "CEL:" + x.Celular : x.TipoDocumento + ":" + x.Dni.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal).Count();
         var lista = propias.Where(x => x.FechaHora.Date >= d && x.FechaHora.Date <= h).ToList();
         var bitacoras = propias.GroupBy(x => x.Celular).ToDictionary(g => g.Key, g => g.ToList());
         IEnumerable<LlamadaRegistro> q = lista.GroupBy(x => x.Celular).Select(g => g.First());
         if (!string.IsNullOrWhiteSpace(buscar)) q = q.Where(x => $"{x.Nombres} {x.Apellidos} {x.Dni} {x.Celular}".Contains(buscar.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(procedencia)) q = q.Where(x => x.Procedencia == procedencia);
-        if (!string.IsNullOrWhiteSpace(resultado)) q = q.Where(x => x.Resultado == resultado);
+        if (procedencia == "__sin_procedencia") q = q.Where(x => string.IsNullOrWhiteSpace(x.Procedencia));
+        else if (!string.IsNullOrWhiteSpace(procedencia)) q = q.Where(x => x.Procedencia == procedencia);
+        if (resultado == "__observacion_lista") q = q.Where(x => x.SoloObservacionListaNegra);
+        else if (!string.IsNullOrWhiteSpace(resultado)) q = q.Where(x => x.Resultado == resultado);
         var nombresCatalogo = catalogo?.Select(p => p.Nombre) ?? Enumerable.Empty<string>();
         var historicas = propias.Select(x => x.Procedencia).Where(x => !string.IsNullOrWhiteSpace(x));
         var filtroProcedencias = nombresCatalogo.Concat(historicas).Distinct(StringComparer.Ordinal).ToList();
-        if (!string.IsNullOrWhiteSpace(procedencia) && !filtroProcedencias.Contains(procedencia)) filtroProcedencias.Add(procedencia);
-        return new ReclutamientoViewModel { ProcedenciasFiltro=filtroProcedencias, ProcedenciasActivas=catalogo?.Where(p => p.Activo).Select(p => p.Nombre).ToList() ?? new List<string>(), Desde=d, Hasta=h, Periodo=periodo, Buscar=buscar, Procedencia=procedencia, Resultado=resultado, Usuario=User.Identity?.Name ?? "Mi usuario", PeriodoRegistros=lista, Registros=q.ToList(), Bitacoras=bitacoras };
+        if (!string.IsNullOrWhiteSpace(procedencia) && procedencia != "__sin_procedencia" && !filtroProcedencias.Contains(procedencia)) filtroProcedencias.Add(procedencia);
+        return new ReclutamientoViewModel { FechaMetas=hoy, LlamadasHoy=llamadasHoy.Where(x => !string.IsNullOrWhiteSpace(x.Celular)).Select(x => x.Celular.Trim()).Distinct(StringComparer.Ordinal).Count(), CitadosHoy=citadosHoy, ProcedenciasFiltro=filtroProcedencias, ProcedenciasActivas=catalogo?.Where(p => p.Activo).Select(p => p.Nombre).ToList() ?? new List<string>(), Desde=d, Hasta=h, Periodo=periodo, Buscar=buscar, Procedencia=procedencia, Resultado=resultado, Usuario=User.Identity?.Name ?? "Mi usuario", PeriodoRegistros=lista, Registros=q.ToList(), Bitacoras=bitacoras };
     }
 
     [HttpGet("ConsultarCelular")]
@@ -217,8 +288,11 @@ public class ReclutamientoController : Controller
             var propias = Datos.Where(x => x.UsuarioId == UsuarioId && x.Celular == celular).OrderByDescending(x => x.Id).ToList();
             return Json(new { existe = propias.Count > 0, intentos = propias.Count,
                 puedeReintentar = propias.FirstOrDefault()?.PuedeReintentar ?? false,
+                soloObservacion = propias.FirstOrDefault()?.SoloObservacionListaNegra ?? false,
                 puedeCitar = propias.FirstOrDefault()?.PuedeCitar ?? false,
                 entrevista = propias.FirstOrDefault()?.EntrevistaVigente?.ToString("dd/MM/yyyy"),
+                historial = propias.Select(x => new { fecha = x.FechaHora.ToString("dd/MM/yyyy HH:mm:ss"), resultado = x.Resultado, observaciones = x.ResumenObservacionListaNegra ?? x.Observaciones, interes = x.Interes, proxima = x.ProximaLlamada?.ToString("dd/MM/yyyy") }).ToList(),
+                documento = propias.FirstOrDefault()?.Dni, apellidos = propias.FirstOrDefault()?.Apellidos,
                 nombre = propias.FirstOrDefault()?.Nombres, procedencia = propias.FirstOrDefault()?.Procedencia, detalleProcedencia = propias.FirstOrDefault()?.DetalleProcedencia, ultimoResultado = propias.FirstOrDefault()?.Resultado, otroUsuario = Datos.Any(x => x.Celular == celular && x.UsuarioId != UsuarioId) });
         }
     }
@@ -386,9 +460,24 @@ public class ReclutamientoController : Controller
             }
         }
         if (!ModelState.IsValid) { if (catalogo == null && q.Resultado != "Contestó") catalogo = await CargarProcedenciasParaVista(ct); var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; return View(Vista,vm); }
+        // V37: verificar nuevamente la coincidencia antes de guardar la anotación.
+        if (q.Resultado == "Contestó" && q.TipoDocumento == "DNI" && !string.IsNullOrEmpty(q.Dni))
+        {
+            try
+            {
+                var incidencias = await ConsultarIncidenciasDni(q.Dni, ct);
+                if (incidencias.Count > 0 && !(q.Observaciones ?? "").Contains(AvisoListaNegra))
+                    q.Observaciones = string.IsNullOrWhiteSpace(q.Observaciones) ? AvisoListaNegra : AvisoListaNegra + "\n" + q.Observaciones;
+                if ((q.Observaciones?.Length ?? 0) > 2000)
+                    ModelState.AddModelError("Formulario.Observaciones", "Reduce las observaciones para incluir el aviso (máximo 2000 caracteres).");
+            }
+            catch (SqlException) { ModelState.AddModelError("Formulario.Dni", "No se pudo verificar el documento. Intenta nuevamente."); }
+            catch (InvalidOperationException) { ModelState.AddModelError("Formulario.Dni", "No se pudo verificar el documento. Intenta nuevamente."); }
+            if (!ModelState.IsValid) { var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; return View(Vista,vm); }
+        }
         lock (Gate) {
         var anterior = Datos.LastOrDefault(x => x.UsuarioId == UsuarioId && x.Celular == q.Celular);
-        if (anterior != null && (!anterior.PuedeReintentar || q.Resultado != "Contestó" || !string.IsNullOrWhiteSpace(anterior.Nombres))) { ModelState.AddModelError("Formulario.Celular", "El número ya está registrado. Consulta su seguimiento; solo los contactos pendientes admiten nuevos intentos."); var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; return View(Vista,vm); }
+        if (anterior != null && !(anterior.SoloObservacionListaNegra && q.Resultado == "Contestó" && anterior.Dni == q.Dni) && (!anterior.PuedeReintentar || q.Resultado != "Contestó" || !string.IsNullOrWhiteSpace(anterior.Nombres))) { ModelState.AddModelError("Formulario.Celular", "El número ya está registrado. Consulta su seguimiento; solo los contactos pendientes admiten nuevos intentos."); var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; return View(Vista,vm); }
         if (anterior != null && !string.IsNullOrWhiteSpace(anterior.Procedencia)) { q.Procedencia = anterior.Procedencia; q.DetalleProcedencia = anterior.DetalleProcedencia; }
         Datos.Add(new LlamadaRegistro { Id=++Secuencia, UsuarioId=UsuarioId!, FechaHora=Ahora, TipoDocumento=q.TipoDocumento, Dni=q.Dni, Nombres=q.Nombres?.Trim(), Apellidos=q.Apellidos, Celular=q.Celular, Edad=q.Edad, IdDistrito=q.IdDistrito, Distrito=q.Distrito, Procedencia=q.Procedencia, DetalleProcedencia=q.DetalleProcedencia, IdArea=q.IdArea, IdPuesto=q.IdPuesto, Area=q.Area, Puesto=q.Puesto, Experiencia=q.Experiencia, ActualmenteTrabaja=q.ActualmenteTrabaja, PretensionSalarial=q.PretensionSalarial, Disponibilidad=q.Disponibilidad, CursoSucamec=q.CursoSucamec, LicenciaL4=q.LicenciaL4, Resultado=q.Resultado, Interes=q.Interes, ProximaLlamada=q.ProximaLlamada?.Date, FechaEntrevista=q.FechaEntrevista?.Date, TipoEntrevista=q.TipoEntrevista, IdEmpresaEntrevista=q.IdEmpresaEntrevista, NombreEmpresaEntrevista=q.NombreEmpresaEntrevista, DireccionEntrevista=q.DireccionEntrevista, Observaciones=q.Observaciones });
         }

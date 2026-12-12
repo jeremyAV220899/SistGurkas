@@ -64,6 +64,8 @@ public class RegistroLlamadaRequest : IValidatableObject
 }
 public class LlamadaRegistro : RegistroLlamadaRequest
 {
+    public bool SoloObservacionListaNegra { get; set; }
+    public string? ResumenObservacionListaNegra { get; set; }
     public long Id { get; set; }
     public string UsuarioId { get; set; } = "";
     public DateTime FechaHora { get; set; }
@@ -74,6 +76,12 @@ public class LlamadaRegistro : RegistroLlamadaRequest
 }
 public class ReclutamientoViewModel
 {
+    // Valores fijos provisionales; se sustituirán por configuración por usuario en SQL.
+    public int MetaLlamadas { get; set; } = 20;
+    public int MetaCitados { get; set; } = 20;
+    public DateTime FechaMetas { get; set; }
+    public int LlamadasHoy { get; set; }
+    public int CitadosHoy { get; set; }
     public DateTime Desde { get; set; }
     public DateTime Hasta { get; set; }
     public string Periodo { get; set; } = "hoy";
