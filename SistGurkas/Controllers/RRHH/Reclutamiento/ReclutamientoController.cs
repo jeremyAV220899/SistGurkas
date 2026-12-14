@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Data;
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using System.Threading;
@@ -75,14 +76,18 @@ public class ReclutamientoController : Controller
         var resumenLista = AvisoListaNegra;
         foreach (var fila in filas)
             resumenLista += "\nMotivo: " + fila.motivo + "\nObservación: " + fila.observacion;
-        lock (Gate)
+        var errorDatos = await CargarDatos(celular, ct);
+        if (errorDatos != null) return errorDatos;
+        if (OtroUsuario) return BloqueoCelular(celular!, true);
         {
-            var anterior = Datos.LastOrDefault(x => x.UsuarioId == UsuarioId && x.Celular == celular);
+            var anterior = Datos.OrderByDescending(x => x.Id).FirstOrDefault(x => x.Celular == celular);
             if (anterior != null && (!anterior.PuedeReintentar || anterior.SoloObservacionListaNegra)) return Conflict();
-            Datos.Add(new LlamadaRegistro { Id = ++Secuencia, UsuarioId = UsuarioId!, FechaHora = Ahora,
+            var nuevo = new LlamadaRegistro {
                 TipoDocumento = "DNI", Dni = dni, Celular = celular!, Nombres = filas[0].nombre,
                 Procedencia = anterior?.Procedencia ?? "", DetalleProcedencia = anterior?.DetalleProcedencia,
-                Resultado = "Contestó", Observaciones = nota, ResumenObservacionListaNegra = resumenLista, SoloObservacionListaNegra = true });
+                Resultado = "Contestó", Observaciones = nota, ResumenObservacionListaNegra = resumenLista, SoloObservacionListaNegra = true };
+            var errorGuardar = await GuardarGestion(nuevo, anterior?.Id ?? 0L, "A", ct);
+            if (errorGuardar != null) return errorGuardar;
         }
         TempData["Exito"] = "Observación registrada en la bitácora. La postulación puede continuar.";
         return Json(new { ok = true });
@@ -224,20 +229,140 @@ public class ReclutamientoController : Controller
         catch (InvalidOperationException) { return null; }
     }
 
-    // Almacenamiento temporal para validar el diseño; sustituir por servicio SQL.
-    private static readonly object Gate = new();
-    private static readonly List<LlamadaRegistro> Datos = new();
-    private static long Secuencia;
+    // V49: los datos pertenecen únicamente a esta instancia del controlador (una solicitud).
+    // La identidad SQL se obtiene del nombre autenticado, igual que en Metas V48.
+    private readonly List<LlamadaRegistro> Datos = new();
+    private bool OtroUsuario;
+    private string? NombreReclutador, UsuarioReclutador;
+    private DateTime? FechaRegistroReclutador;
+
+    private IActionResult BloqueoCelular(string celular, bool ajax)
+    {
+        if (ajax) return Conflict(new { otroUsuario = true, reclutador = NombreReclutador, usuarioReclutador = UsuarioReclutador, fechaRegistro = FechaRegistroReclutador?.ToString("dd/MM/yyyy HH:mm:ss") });
+        TempData["CelularBloqueado"] = celular;
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static string? Texto(SqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+    private static DateTime? Fecha(SqlDataReader r, int i) => r.IsDBNull(i) ? (DateTime?)null : r.GetDateTime(i);
+    private static void Parametro(SqlCommand cmd, string nombre, SqlDbType tipo, object? valor, int longitud = 0)
+    {
+        var p = longitud == 0 ? cmd.Parameters.Add(nombre, tipo) : cmd.Parameters.Add(nombre, tipo, longitud);
+        p.Value = valor ?? DBNull.Value;
+    }
+
+    private IActionResult ErrorPersistencia(SqlException ex)
+    {
+        if (ex.Number == 51001) return Forbid();
+        if (ex.Number == 51002 || ex.Number == 51004 || ex.Number == 2601 || ex.Number == 2627)
+            return Conflict("El contacto cambió o ya fue registrado. Consulta su historial nuevamente.");
+        if (ex.Number == 51003) return BadRequest("Revisa los datos y la vigencia de los catálogos.");
+        return StatusCode(503, "No se pudo completar la operación en la base de datos. Consulta el historial antes de volver a intentar.");
+    }
+
+    private async Task<IActionResult?> CargarDatos(string? celular, CancellationToken ct)
+    {
+        var usuario = User.Identity?.Name;
+        if (string.IsNullOrWhiteSpace(UsuarioId) || string.IsNullOrWhiteSpace(usuario) || usuario.Length > 80) return Forbid();
+        try
+        {
+            using var cn = ConexionUbigeo();
+            await cn.OpenAsync(ct);
+            using var cmd = new SqlCommand("dbo.SP_Postulante_Consultar", cn) { CommandType = CommandType.StoredProcedure };
+            Parametro(cmd, "@Usuario", SqlDbType.NVarChar, usuario, 80);
+            Parametro(cmd, "@Celular", SqlDbType.VarChar, celular, 9);
+            using var rd = await cmd.ExecuteReaderAsync(ct);
+            var propias = new List<LlamadaRegistro>();
+            while (await rd.ReadAsync(ct))
+            {
+                var x = JsonSerializer.Deserialize<LlamadaRegistro>(rd.GetString(0))
+                    ?? throw new InvalidOperationException("Ficha histórica no disponible.");
+                x.Id = rd.GetInt64(1);
+                x.UsuarioId = UsuarioId!;
+                x.Celular = rd.GetString(2);
+                x.FechaHora = rd.GetDateTime(3);
+                x.Resultado = rd.GetString(4);
+                x.Interes = rd.IsDBNull(5) ? null : rd.GetBoolean(5) ? "Sí" : "No";
+                x.ProximaLlamada = Fecha(rd, 6);
+                x.Observaciones = Texto(rd, 7);
+                x.SoloObservacionListaNegra = rd.GetBoolean(8);
+                x.ResumenObservacionListaNegra = Texto(rd, 9);
+                x.FechaEntrevista = Fecha(rd, 10);
+                x.TipoEntrevista = Texto(rd, 11);
+                x.IdEmpresaEntrevista = rd.IsDBNull(12) ? (int?)null : rd.GetInt32(12);
+                x.NombreEmpresaEntrevista = Texto(rd, 13);
+                x.DireccionEntrevista = Texto(rd, 14);
+                propias.Add(x);
+            }
+            OtroUsuario = await rd.NextResultAsync(ct) && await rd.ReadAsync(ct) && rd.GetBoolean(0);
+            NombreReclutador = OtroUsuario ? Texto(rd, 1) : null;
+            UsuarioReclutador = OtroUsuario ? Texto(rd, 2) : null;
+            FechaRegistroReclutador = OtroUsuario ? Fecha(rd, 3) : null;
+            Datos.Clear(); Datos.AddRange(propias);
+            return null;
+        }
+        catch (SqlException ex) { return ErrorPersistencia(ex); }
+        catch (JsonException) { return StatusCode(503, "No se pudo leer la ficha histórica."); }
+        catch (InvalidOperationException) { return StatusCode(503, "No se pudo consultar el registro de llamadas."); }
+    }
+
+    private async Task<IActionResult?> GuardarGestion(LlamadaRegistro x, long idAnterior, string modo, CancellationToken ct)
+    {
+        var usuario = User.Identity?.Name;
+        if (string.IsNullOrWhiteSpace(UsuarioId) || string.IsNullOrWhiteSpace(usuario) || usuario.Length > 80) return Forbid();
+        // Sólo la ficha se versiona; las observaciones y datos de cada llamada se almacenan en columnas propias.
+        var ficha = JsonSerializer.Serialize(new { x.TipoDocumento, x.Dni, x.Nombres, x.Apellidos, x.Edad,
+            x.IdDistrito, x.Distrito, x.Procedencia, x.DetalleProcedencia, x.IdArea, x.IdPuesto, x.Area, x.Puesto,
+            x.Experiencia, x.ActualmenteTrabaja, x.PretensionSalarial, x.Disponibilidad, x.CursoSucamec, x.LicenciaL4 });
+        try
+        {
+            using var cn = ConexionUbigeo();
+            await cn.OpenAsync(ct);
+            using var cmd = new SqlCommand("dbo.SP_Postulante_GuardarGestion", cn) { CommandType = CommandType.StoredProcedure };
+            Parametro(cmd, "@Usuario", SqlDbType.NVarChar, usuario, 80);
+            Parametro(cmd, "@Modo", SqlDbType.Char, modo, 1);
+            Parametro(cmd, "@Celular", SqlDbType.VarChar, x.Celular, 9);
+            Parametro(cmd, "@IdAnterior", SqlDbType.BigInt, idAnterior);
+            Parametro(cmd, "@Ficha", SqlDbType.NVarChar, ficha, -1);
+            Parametro(cmd, "@Resultado", SqlDbType.NVarChar, x.Resultado, 30);
+            Parametro(cmd, "@Interes", SqlDbType.Bit, x.Interes == "Sí" ? true : x.Interes == "No" ? (bool?)false : null);
+            Parametro(cmd, "@ProximaLlamada", SqlDbType.Date, x.ProximaLlamada);
+            Parametro(cmd, "@Observaciones", SqlDbType.NVarChar, x.Observaciones, -1);
+            Parametro(cmd, "@SoloObservacionListaNegra", SqlDbType.Bit, x.SoloObservacionListaNegra);
+            Parametro(cmd, "@ResumenObservacionListaNegra", SqlDbType.NVarChar, x.ResumenObservacionListaNegra, -1);
+            Parametro(cmd, "@FechaEntrevista", SqlDbType.Date, x.FechaEntrevista);
+            Parametro(cmd, "@TipoEntrevista", SqlDbType.VarChar, x.TipoEntrevista, 20);
+            Parametro(cmd, "@IdEmpresaEntrevista", SqlDbType.Int, x.IdEmpresaEntrevista);
+            Parametro(cmd, "@NombreEmpresaEntrevista", SqlDbType.NVarChar, x.NombreEmpresaEntrevista, 250);
+            Parametro(cmd, "@DireccionEntrevista", SqlDbType.NVarChar, x.DireccionEntrevista, 500);
+            await cmd.ExecuteNonQueryAsync(ct);
+            return null;
+        }
+        catch (SqlException ex) when (ex.Number == 51004 || ex.Number == 2601 || ex.Number == 2627)
+        {
+            // Reconsultar después del rollback para identificar al propietario confirmado.
+            var error = await CargarDatos(x.Celular, ct);
+            if (error != null) return error;
+            if (OtroUsuario) return BloqueoCelular(x.Celular, modo == "A");
+            return ErrorPersistencia(ex);
+        }
+        catch (SqlException ex) { return ErrorPersistencia(ex); }
+        catch (InvalidOperationException) { return StatusCode(503, "No se pudo guardar el registro. Consulta el historial antes de volver a intentar."); }
+    }
+
     private string? UsuarioId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
     private static DateTime Ahora => DateTime.UtcNow.AddHours(-5); // Perú
     private const string Vista = "~/Views/RRHH/Reclutamiento/Index.cshtml";
 
     [HttpGet("")]
     [HttpGet("Index")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Index(string periodo = "hoy", DateTime? desde = null, DateTime? hasta = null,
         string? buscar = null, string? procedencia = null, string? resultado = null)
     {
         if (string.IsNullOrWhiteSpace(UsuarioId)) return Forbid();
+        var errorDatos = await CargarDatos(null, HttpContext.RequestAborted);
+        if (errorDatos != null) return errorDatos;
         var catalogo = await CargarProcedenciasParaVista(HttpContext.RequestAborted);
         var vm = Construir(periodo, desde, hasta, buscar, procedencia, resultado, catalogo);
         await CargarMetasVigentes(vm, HttpContext.RequestAborted);
@@ -299,8 +424,7 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
             _ => (hoy, hoy)
         };
         if (h < d) { ModelState.AddModelError("", "El rango de fechas no es válido."); (d,h) = (hoy,hoy); }
-        List<LlamadaRegistro> propias;
-        lock (Gate) propias = Datos.Where(x => x.UsuarioId == UsuarioId).OrderByDescending(x => x.FechaHora).ThenByDescending(x => x.Id).ToList();
+        var propias = Datos.OrderByDescending(x => x.FechaHora).ThenByDescending(x => x.Id).ToList();
         // Metas por usuario autenticado, independientes del filtro del listado.
         var llamadasHoy = propias.Where(x => x.FechaHora.Date == hoy).ToList();
         var citadosHoy = llamadasHoy.Where(x => x.FechaEntrevista.HasValue && x.Resultado == "Contestó" && x.Interes == "Sí" && !x.SoloObservacionListaNegra)
@@ -326,21 +450,24 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
     }
 
     [HttpGet("ConsultarCelular")]
-    public IActionResult ConsultarCelular(string? celular)
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ConsultarCelular(string? celular, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(UsuarioId)) return Forbid();
         if (!System.Text.RegularExpressions.Regex.IsMatch(celular ?? "", @"^9[0-9]{8}$")) return BadRequest();
-        lock (Gate)
+        var errorDatos = await CargarDatos(celular, ct);
+        if (errorDatos != null) return errorDatos;
         {
-            var propias = Datos.Where(x => x.UsuarioId == UsuarioId && x.Celular == celular).OrderByDescending(x => x.Id).ToList();
+            var propias = Datos.OrderByDescending(x => x.Id).ToList();
             return Json(new { existe = propias.Count > 0, intentos = propias.Count,
                 puedeReintentar = propias.FirstOrDefault()?.PuedeReintentar ?? false,
                 soloObservacion = propias.FirstOrDefault()?.SoloObservacionListaNegra ?? false,
                 puedeCitar = propias.FirstOrDefault()?.PuedeCitar ?? false,
                 entrevista = propias.FirstOrDefault()?.EntrevistaVigente?.ToString("dd/MM/yyyy"),
                 historial = propias.Select(x => new { fecha = x.FechaHora.ToString("dd/MM/yyyy HH:mm:ss"), resultado = x.Resultado, observaciones = x.ResumenObservacionListaNegra ?? x.Observaciones, interes = x.Interes, proxima = x.ProximaLlamada?.ToString("dd/MM/yyyy") }).ToList(),
+                fichaCompleta = propias.FirstOrDefault() is LlamadaRegistro ficha && !string.IsNullOrWhiteSpace(ficha.Nombres) && !string.IsNullOrWhiteSpace(ficha.Dni) && !string.IsNullOrWhiteSpace(ficha.Apellidos) && ficha.IdPuesto.HasValue,
                 documento = propias.FirstOrDefault()?.Dni, apellidos = propias.FirstOrDefault()?.Apellidos,
-                nombre = propias.FirstOrDefault()?.Nombres, procedencia = propias.FirstOrDefault()?.Procedencia, detalleProcedencia = propias.FirstOrDefault()?.DetalleProcedencia, ultimoResultado = propias.FirstOrDefault()?.Resultado, otroUsuario = Datos.Any(x => x.Celular == celular && x.UsuarioId != UsuarioId) });
+                nombre = propias.FirstOrDefault()?.Nombres, procedencia = propias.FirstOrDefault()?.Procedencia, detalleProcedencia = propias.FirstOrDefault()?.DetalleProcedencia, ultimoResultado = propias.FirstOrDefault()?.Resultado, otroUsuario = OtroUsuario, reclutador = NombreReclutador, usuarioReclutador = UsuarioReclutador, fechaRegistro = FechaRegistroReclutador?.ToString("dd/MM/yyyy HH:mm:ss") });
         }
     }
 
@@ -376,23 +503,27 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
         }
         if (!ModelState.IsValid || !System.Text.RegularExpressions.Regex.IsMatch(celular ?? "", @"^9[0-9]{8}$") ||
             !CatalogosReclutamiento.ResultadosRegistro.Contains(resultado) || (resultado == "Contestó" && !CatalogosReclutamiento.Intereses.Contains(interes)) ||
-            (observaciones?.Length ?? 0) > 2000 || (RequiereFecha(resultado) && !proximaLlamada.HasValue) ||
+            (resultado == "Contestó" && interes == "No" && string.IsNullOrWhiteSpace(observaciones)) || (observaciones?.Length ?? 0) > 2000 || (RequiereFecha(resultado) && !proximaLlamada.HasValue) ||
             (proximaLlamada.HasValue && proximaLlamada.Value.Date < Ahora.Date)) return BadRequest("Revisa los datos del intento.");
-        lock (Gate)
+        var errorDatos = await CargarDatos(celular, ct);
+        if (errorDatos != null) return errorDatos;
+        if (OtroUsuario) return BloqueoCelular(celular!, false);
         {
-            var anterior = Datos.LastOrDefault(x => x.UsuarioId == UsuarioId && x.Celular == celular);
+            var anterior = Datos.OrderByDescending(x => x.Id).FirstOrDefault(x => x.Celular == celular);
             if (anterior == null)
                 return BadRequest("El número es nuevo. Registra primero la ficha del candidato.");
             if (!anterior.PuedeReintentar) return BadRequest("El contacto ya está finalizado. No admite nuevos intentos.");
-            if (resultado == "Contestó" && string.IsNullOrWhiteSpace(anterior.Nombres))
+            if (resultado == "Contestó" && interes == "Sí" && (string.IsNullOrWhiteSpace(anterior.Nombres) || string.IsNullOrWhiteSpace(anterior.Dni) || string.IsNullOrWhiteSpace(anterior.Apellidos) || !anterior.IdPuesto.HasValue))
                 return BadRequest("Completa primero la ficha del candidato.");
-            Datos.Add(new LlamadaRegistro { Id = ++Secuencia, UsuarioId = UsuarioId!, FechaHora = Ahora,
+            var nuevo = new LlamadaRegistro {
                 Celular = celular, Nombres = anterior?.Nombres ?? "", Apellidos = anterior?.Apellidos, Dni = anterior?.Dni,
                 TipoDocumento = anterior?.TipoDocumento ?? "DNI", Edad = anterior?.Edad, IdDistrito = anterior?.IdDistrito,
                 Distrito = anterior?.Distrito, Procedencia = anterior?.Procedencia ?? procedencia!, DetalleProcedencia = anterior?.DetalleProcedencia,
                 IdArea = anterior?.IdArea, IdPuesto = anterior?.IdPuesto, Area = anterior?.Area, Puesto = anterior?.Puesto, Experiencia = anterior?.Experiencia, ActualmenteTrabaja = anterior?.ActualmenteTrabaja,
                 PretensionSalarial = anterior?.PretensionSalarial, Disponibilidad = anterior?.Disponibilidad, CursoSucamec = anterior?.CursoSucamec, LicenciaL4 = anterior?.LicenciaL4,
-                Resultado = resultado, Interes = interes, ProximaLlamada = proximaLlamada?.Date, FechaEntrevista = fechaEntrevista?.Date, TipoEntrevista = tipoEntrevista, IdEmpresaEntrevista = idEmpresaEntrevista, NombreEmpresaEntrevista = empresaEntrevista?.Nombre, DireccionEntrevista = empresaEntrevista?.Direccion, Observaciones = observaciones });
+                Resultado = resultado, Interes = interes, ProximaLlamada = proximaLlamada?.Date, FechaEntrevista = fechaEntrevista?.Date, TipoEntrevista = tipoEntrevista, IdEmpresaEntrevista = idEmpresaEntrevista, NombreEmpresaEntrevista = empresaEntrevista?.Nombre, DireccionEntrevista = empresaEntrevista?.Direccion, Observaciones = observaciones };
+            var errorGuardar = await GuardarGestion(nuevo, anterior.Id, "N", ct);
+            if (errorGuardar != null) return errorGuardar;
         }
         TempData["Exito"] = "Intento registrado en la bitácora.";
         return RedirectToAction(nameof(Index));
@@ -402,6 +533,8 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
     public async Task<IActionResult> Registrar([Bind(Prefix="Formulario")] RegistroLlamadaRequest q, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(UsuarioId)) return Forbid();
+        var errorDatos = await CargarDatos(null, ct);
+        if (errorDatos != null) return errorDatos;
         if (q.Resultado != "Contestó" || q.Interes != "Sí")
         {
             q.FechaEntrevista = null;
@@ -438,27 +571,28 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
             q.ProximaLlamada = null;
             ModelState.Remove("Formulario.ProximaLlamada");
         }
-        if (q.Resultado != "Contestó")
+        if (q.Resultado != "Contestó" || q.Interes == "No")
         {
             q.TipoDocumento = "DNI"; q.Dni = null; q.Nombres = null; q.Apellidos = null;
             q.Edad = null; q.IdDistrito = null; q.IdArea = null; q.IdPuesto = null; q.Area = null; q.Puesto = null; q.Experiencia = null;
             q.ActualmenteTrabaja = null; q.PretensionSalarial = null; q.Disponibilidad = null; q.CursoSucamec = null; q.LicenciaL4 = null;
-            q.Interes = null;
+            if (q.Resultado != "Contestó") q.Interes = null;
             q.Procedencia = ""; q.DetalleProcedencia = null;
             ModelState.Remove("Formulario.Procedencia"); ModelState.Remove("Formulario.DetalleProcedencia");
             foreach (var nombre in new[] { "TipoDocumento", "Dni", "Nombres", "Apellidos", "Edad", "IdDistrito", "IdArea", "IdPuesto", "Area", "Puesto", "Experiencia", "ActualmenteTrabaja", "PretensionSalarial", "Disponibilidad", "CursoSucamec", "LicenciaL4", "Interes" })
-                ModelState.Remove("Formulario." + nombre);
-            if (!RequiereFecha(q.Resultado))
+                if (nombre != "Interes" || q.Resultado != "Contestó") ModelState.Remove("Formulario." + nombre);
+            if (q.Resultado != "Contestó" && !RequiereFecha(q.Resultado))
             {
                 q.ProximaLlamada = null; q.Observaciones = null;
                 ModelState.Remove("Formulario.ProximaLlamada"); ModelState.Remove("Formulario.Observaciones");
             }
         }
+        if (q.Resultado == "Contestó" && q.Interes == "No" && string.IsNullOrWhiteSpace(q.Observaciones)) ModelState.AddModelError("Formulario.Observaciones", "Indica el motivo de desinterés.");
         if (!string.IsNullOrWhiteSpace(q.CursoSucamec) && !CatalogosReclutamiento.CursosSucamec.Contains(q.CursoSucamec)) ModelState.AddModelError("Formulario.CursoSucamec", "Selecciona un estado válido del curso SUCAMEC.");
         if (!string.IsNullOrWhiteSpace(q.Disponibilidad) && !CatalogosReclutamiento.Disponibilidades.Contains(q.Disponibilidad)) ModelState.AddModelError("Formulario.Disponibilidad", "Selecciona una disponibilidad válida.");
-        if (q.Resultado == "Contestó" && !q.LicenciaL4.HasValue && (!ModelState.TryGetValue("Formulario.LicenciaL4", out var licenciaEstado) || licenciaEstado.Errors.Count == 0)) ModelState.AddModelError("Formulario.LicenciaL4", "Indica si tiene licencia L4.");
+        if (q.Resultado == "Contestó" && q.Interes == "Sí" && !q.LicenciaL4.HasValue && (!ModelState.TryGetValue("Formulario.LicenciaL4", out var licenciaEstado) || licenciaEstado.Errors.Count == 0)) ModelState.AddModelError("Formulario.LicenciaL4", "Indica si tiene licencia L4.");
         List<(string Nombre, bool Activo)>? catalogo = null;
-        if (q.Resultado == "Contestó")
+        if (q.Resultado == "Contestó" && q.Interes == "Sí")
         {
             catalogo = await CargarProcedenciasParaVista(ct);
             if (catalogo == null)
@@ -468,10 +602,10 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
         }
         if (!CatalogosReclutamiento.ResultadosRegistro.Contains(q.Resultado)) ModelState.AddModelError("Formulario.Resultado", "Selecciona un resultado válido.");
         if (q.Resultado == "Contestó" && !CatalogosReclutamiento.Intereses.Contains(q.Interes)) ModelState.AddModelError("Formulario.Interes", "Selecciona un interés válido.");
-        if (q.Resultado == "Contestó" && q.Procedencia == "Otros" && string.IsNullOrWhiteSpace(q.DetalleProcedencia)) ModelState.AddModelError("Formulario.DetalleProcedencia", "Especifica la procedencia.");
+        if (q.Resultado == "Contestó" && q.Interes == "Sí" && q.Procedencia == "Otros" && string.IsNullOrWhiteSpace(q.DetalleProcedencia)) ModelState.AddModelError("Formulario.DetalleProcedencia", "Especifica la procedencia.");
         if (RequiereFecha(q.Resultado) && !q.ProximaLlamada.HasValue) ModelState.AddModelError("Formulario.ProximaLlamada", "Indica la próxima llamada.");
         if (q.ProximaLlamada.HasValue && q.ProximaLlamada.Value.Date < Ahora.Date) ModelState.AddModelError("Formulario.ProximaLlamada", "La próxima llamada no puede ser anterior a hoy.");
-        if (q.Resultado == "Contestó")
+        if (q.Resultado == "Contestó" && q.Interes == "Sí")
         {
             if (!q.IdArea.HasValue || q.IdArea.Value <= 0)
                 ModelState.AddModelError("Formulario.IdArea", "Selecciona un área válida.");
@@ -506,7 +640,7 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
                 ModelState.AddModelError("Formulario.IdDistrito", "La conexión al catálogo no está configurada.");
             }
         }
-        if (!ModelState.IsValid) { if (catalogo == null && q.Resultado != "Contestó") catalogo = await CargarProcedenciasParaVista(ct); var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; await CargarMetasVigentes(vm, ct); return View(Vista,vm); }
+        if (!ModelState.IsValid) { if (catalogo == null && (q.Resultado != "Contestó" || q.Interes != "Sí")) catalogo = await CargarProcedenciasParaVista(ct); var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; await CargarMetasVigentes(vm, ct); return View(Vista,vm); }
         // V37: verificar nuevamente la coincidencia antes de guardar la anotación.
         if (q.Resultado == "Contestó" && q.TipoDocumento == "DNI" && !string.IsNullOrEmpty(q.Dni))
         {
@@ -523,16 +657,23 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
             if (!ModelState.IsValid) { var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; await CargarMetasVigentes(vm, ct); return View(Vista,vm); }
         }
         ReclutamientoViewModel? vmDuplicado = null;
-        lock (Gate) {
-        var anterior = Datos.LastOrDefault(x => x.UsuarioId == UsuarioId && x.Celular == q.Celular);
-        if (anterior != null && !(anterior.SoloObservacionListaNegra && q.Resultado == "Contestó" && anterior.Dni == q.Dni) && (!anterior.PuedeReintentar || q.Resultado != "Contestó" || !string.IsNullOrWhiteSpace(anterior.Nombres))) { ModelState.AddModelError("Formulario.Celular", "El número ya está registrado. Consulta su seguimiento; solo los contactos pendientes admiten nuevos intentos."); vmDuplicado=Construir("hoy",null,null,null,null,null,catalogo); vmDuplicado.Formulario=q; vmDuplicado.AbrirModal=true; }
+        {
+        var anterior = Datos.OrderByDescending(x => x.Id).FirstOrDefault(x => x.Celular == q.Celular);
+        if (anterior != null && !(anterior.SoloObservacionListaNegra && q.Resultado == "Contestó" && anterior.Dni == q.Dni) && (!anterior.PuedeReintentar || q.Resultado != "Contestó" || (q.Interes != "No" && (q.Interes != "Sí" || (!string.IsNullOrWhiteSpace(anterior.Nombres) && !string.IsNullOrWhiteSpace(anterior.Dni) && !string.IsNullOrWhiteSpace(anterior.Apellidos) && anterior.IdPuesto.HasValue))))) { ModelState.AddModelError("Formulario.Celular", "El número ya está registrado. Consulta su seguimiento; solo los contactos pendientes admiten nuevos intentos."); vmDuplicado=Construir("hoy",null,null,null,null,null,catalogo); vmDuplicado.Formulario=q; vmDuplicado.AbrirModal=true; }
         else {
         if (anterior != null && !string.IsNullOrWhiteSpace(anterior.Procedencia)) { q.Procedencia = anterior.Procedencia; q.DetalleProcedencia = anterior.DetalleProcedencia; }
-        Datos.Add(new LlamadaRegistro { Id=++Secuencia, UsuarioId=UsuarioId!, FechaHora=Ahora, TipoDocumento=q.TipoDocumento, Dni=q.Dni, Nombres=q.Nombres?.Trim(), Apellidos=q.Apellidos, Celular=q.Celular, Edad=q.Edad, IdDistrito=q.IdDistrito, Distrito=q.Distrito, Procedencia=q.Procedencia, DetalleProcedencia=q.DetalleProcedencia, IdArea=q.IdArea, IdPuesto=q.IdPuesto, Area=q.Area, Puesto=q.Puesto, Experiencia=q.Experiencia, ActualmenteTrabaja=q.ActualmenteTrabaja, PretensionSalarial=q.PretensionSalarial, Disponibilidad=q.Disponibilidad, CursoSucamec=q.CursoSucamec, LicenciaL4=q.LicenciaL4, Resultado=q.Resultado, Interes=q.Interes, ProximaLlamada=q.ProximaLlamada?.Date, FechaEntrevista=q.FechaEntrevista?.Date, TipoEntrevista=q.TipoEntrevista, IdEmpresaEntrevista=q.IdEmpresaEntrevista, NombreEmpresaEntrevista=q.NombreEmpresaEntrevista, DireccionEntrevista=q.DireccionEntrevista, Observaciones=q.Observaciones });
+        var nuevo = new LlamadaRegistro { TipoDocumento=q.TipoDocumento, Dni=q.Dni, Nombres=q.Nombres?.Trim(), Apellidos=q.Apellidos, Celular=q.Celular, Edad=q.Edad, IdDistrito=q.IdDistrito, Distrito=q.Distrito, Procedencia=q.Procedencia, DetalleProcedencia=q.DetalleProcedencia, IdArea=q.IdArea, IdPuesto=q.IdPuesto, Area=q.Area, Puesto=q.Puesto, Experiencia=q.Experiencia, ActualmenteTrabaja=q.ActualmenteTrabaja, PretensionSalarial=q.PretensionSalarial, Disponibilidad=q.Disponibilidad, CursoSucamec=q.CursoSucamec, LicenciaL4=q.LicenciaL4, Resultado=q.Resultado, Interes=q.Interes, ProximaLlamada=q.ProximaLlamada?.Date, FechaEntrevista=q.FechaEntrevista?.Date, TipoEntrevista=q.TipoEntrevista, IdEmpresaEntrevista=q.IdEmpresaEntrevista, NombreEmpresaEntrevista=q.NombreEmpresaEntrevista, DireccionEntrevista=q.DireccionEntrevista, Observaciones=q.Observaciones };
+        var errorGuardar = await GuardarGestion(nuevo, anterior?.Id ?? 0L, "R", ct);
+        if (errorGuardar is ConflictObjectResult || errorGuardar is BadRequestObjectResult)
+        {
+            ModelState.AddModelError("", "No se pudo guardar: el contacto cambió o los datos ya no son válidos. Consulta su seguimiento.");
+            vmDuplicado=Construir("hoy",null,null,null,null,null,catalogo); vmDuplicado.Formulario=q; vmDuplicado.AbrirModal=true;
+        }
+        else if (errorGuardar != null) return errorGuardar;
         }
         }
         if (vmDuplicado != null) { await CargarMetasVigentes(vmDuplicado, ct); return View(Vista, vmDuplicado); }
-        TempData["Exito"] = "Llamada registrada en memoria (prototipo).";
+        TempData["Exito"] = "Llamada registrada correctamente.";
         return RedirectToAction(nameof(Index));
     }
 

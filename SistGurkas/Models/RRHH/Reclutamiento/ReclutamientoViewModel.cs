@@ -46,7 +46,7 @@ public class RegistroLlamadaRequest : IValidatableObject
     [StringLength(2000)] public string? Observaciones { get; set; }
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (Resultado == "Contestó")
+        if (Resultado == "Contestó" && Interes == "Sí")
         {
             if (string.IsNullOrWhiteSpace(Procedencia)) yield return new ValidationResult("Selecciona una procedencia.", new[] { nameof(Procedencia) });
             if (!IdArea.HasValue) yield return new ValidationResult("Selecciona un área.", new[] { nameof(IdArea) });
@@ -55,6 +55,11 @@ public class RegistroLlamadaRequest : IValidatableObject
                 if (string.IsNullOrWhiteSpace(campo.Item2)) yield return new ValidationResult("Completa este campo cuando el candidato contesta.", new[] { campo.Item1 });
             if (!ActualmenteTrabaja.HasValue) yield return new ValidationResult("Indica si actualmente trabaja.", new[] { nameof(ActualmenteTrabaja) });
             if (!LicenciaL4.HasValue) yield return new ValidationResult("Indica si tiene licencia L4.", new[] { nameof(LicenciaL4) });
+        }
+        if (Resultado == "Contestó" && Interes == "No")
+        {
+            if (string.IsNullOrWhiteSpace(Observaciones)) yield return new ValidationResult("Indica el motivo de desinterés.", new[] { nameof(Observaciones) });
+            yield break;
         }
         if (string.IsNullOrEmpty(Dni)) yield break;
         var patron = TipoDocumento == "DNI" ? "^[0-9]{8}$" : "^[A-Za-z0-9]{1,12}$";
@@ -71,7 +76,7 @@ public class LlamadaRegistro : RegistroLlamadaRequest
     public DateTime FechaHora { get; set; }
     public DateTime? EntrevistaReprogramada { get; set; }
     public DateTime? EntrevistaVigente => EntrevistaReprogramada ?? FechaEntrevista;
-    public bool PuedeReintentar => Resultado == "No contesta" || Resultado == "Volver a llamar" || Resultado == "Ocupado";
+    public bool PuedeReintentar => Resultado == "No contesta" || Resultado == "Volver a llamar" || Resultado == "Ocupado" || (Resultado == "Contestó" && Interes == "No" && !SoloObservacionListaNegra);
     public bool PuedeCitar => Resultado == "Contestó" && Interes == "Sí";
 }
 public class ReclutamientoViewModel
