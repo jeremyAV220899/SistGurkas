@@ -239,7 +239,50 @@ public class ReclutamientoController : Controller
     {
         if (string.IsNullOrWhiteSpace(UsuarioId)) return Forbid();
         var catalogo = await CargarProcedenciasParaVista(HttpContext.RequestAborted);
-        return View(Vista, Construir(periodo, desde, hasta, buscar, procedencia, resultado, catalogo));
+        var vm = Construir(periodo, desde, hasta, buscar, procedencia, resultado, catalogo);
+        await CargarMetasVigentes(vm, HttpContext.RequestAborted);
+        return View(Vista, vm);
+    }
+
+    // V48: consulta de solo lectura de metas vigentes; misma identidad que el mantenedor.
+    private async Task CargarMetasVigentes(ReclutamientoViewModel vm, CancellationToken ct)
+    {
+        var usuario = User.Identity?.Name;
+        if (string.IsNullOrWhiteSpace(usuario) || usuario.Length > 80) { vm.ErrorMetas = true; return; }
+        try
+        {
+            using var cn = ConexionUbigeo();
+            await cn.OpenAsync(ct);
+            using var cmd = cn.CreateCommand();
+            cmd.CommandText = @"SELECT TOP(2) u.IdUsuario,
+ CASE WHEN d.ActivoDia=1 THEN COALESCE(ed.MetaLlamadasDia,d.MetaLlamadasDia) END AS MetaLlamadasDia,
+ CASE WHEN d.ActivoDia=1 THEN COALESCE(ed.MetaCitadosDia,d.MetaCitadosDia) END AS MetaCitadosDia,
+ CASE WHEN a.ActivoMes=1 THEN COALESCE(em.MetaCitadosMes,a.MetaCitadosMes) END AS MetaCitadosMes,
+ CASE WHEN d.ActivoDia=1 AND ed.IdExcepcion IS NOT NULL THEN 'Excepcion' WHEN d.ActivoDia=1 THEN 'Habitual' ELSE 'Sin meta' END AS OrigenDia,
+ CASE WHEN a.ActivoMes=1 AND em.IdExcepcion IS NOT NULL THEN 'Excepcion' WHEN a.ActivoMes=1 THEN 'Habitual' ELSE 'Sin meta' END AS OrigenMes
+FROM dbo.T_USUARIO u
+LEFT JOIN dbo.MetasLlamadas m ON m.IdUsuario=u.IdUsuario
+OUTER APPLY (SELECT TOP(1) b.ActivoDia,b.MetaLlamadasDia,b.MetaCitadosDia FROM dbo.MetasLlamadasBitacora b WHERE b.IdUsuario=m.IdUsuario AND b.VigenciaDia<=@Fecha ORDER BY b.VigenciaDia DESC,b.IdMovimiento DESC) d
+OUTER APPLY (SELECT TOP(1) b.ActivoMes,b.MetaCitadosMes FROM dbo.MetasLlamadasBitacora b WHERE b.IdUsuario=m.IdUsuario AND b.VigenciaMes<=@Mes ORDER BY b.VigenciaMes DESC,b.IdMovimiento DESC) a
+OUTER APPLY (SELECT TOP(1) e.IdExcepcion,e.MetaLlamadasDia,e.MetaCitadosDia FROM dbo.MetasLlamadasExcepcion e WHERE e.IdUsuario=m.IdUsuario AND e.Tipo='D' AND @Fecha BETWEEN e.FechaInicio AND e.FechaFin AND (e.FechaCancelacion IS NULL OR @Fecha<e.FechaCancelacion) ORDER BY e.IdExcepcion DESC) ed
+OUTER APPLY (SELECT TOP(1) e.IdExcepcion,e.MetaCitadosMes FROM dbo.MetasLlamadasExcepcion e WHERE e.IdUsuario=m.IdUsuario AND e.Tipo='M' AND @Mes BETWEEN e.FechaInicio AND e.FechaFin AND (e.FechaCancelacion IS NULL OR @Mes<e.FechaCancelacion) ORDER BY e.IdExcepcion DESC) em
+WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
+";
+            cmd.Parameters.Add("@usuario", SqlDbType.NVarChar, 80).Value = usuario;
+            cmd.Parameters.Add("@Fecha", SqlDbType.Date).Value = vm.FechaMetas.Date;
+            cmd.Parameters.Add("@Mes", SqlDbType.Date).Value = new DateTime(vm.FechaMetas.Year, vm.FechaMetas.Month, 1);
+            using var rd = await cmd.ExecuteReaderAsync(ct);
+            if (!await rd.ReadAsync(ct)) { vm.ErrorMetas = true; return; }
+            var llamadas = rd.IsDBNull(1) ? (int?)null : rd.GetInt32(1);
+            var citados = rd.IsDBNull(2) ? (int?)null : rd.GetInt32(2);
+            var mensual = rd.IsDBNull(3) ? (int?)null : rd.GetInt32(3);
+            if (await rd.ReadAsync(ct)) { vm.ErrorMetas = true; return; }
+            vm.MetaLlamadas = llamadas;
+            vm.MetaCitados = citados;
+            vm.MetaCitadosMes = mensual;
+        }
+        catch (SqlException) { vm.ErrorMetas = true; }
+        catch (InvalidOperationException) { vm.ErrorMetas = true; }
     }
 
     private ReclutamientoViewModel Construir(string periodo, DateTime? desde, DateTime? hasta,
@@ -258,9 +301,13 @@ public class ReclutamientoController : Controller
         if (h < d) { ModelState.AddModelError("", "El rango de fechas no es válido."); (d,h) = (hoy,hoy); }
         List<LlamadaRegistro> propias;
         lock (Gate) propias = Datos.Where(x => x.UsuarioId == UsuarioId).OrderByDescending(x => x.FechaHora).ThenByDescending(x => x.Id).ToList();
-        // Metas temporales por usuario autenticado, independientes del filtro del listado.
+        // Metas por usuario autenticado, independientes del filtro del listado.
         var llamadasHoy = propias.Where(x => x.FechaHora.Date == hoy).ToList();
         var citadosHoy = llamadasHoy.Where(x => x.FechaEntrevista.HasValue && x.Resultado == "Contestó" && x.Interes == "Sí" && !x.SoloObservacionListaNegra)
+            .Select(x => string.IsNullOrWhiteSpace(x.Dni) ? "CEL:" + x.Celular : x.TipoDocumento + ":" + x.Dni.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal).Count();
+        var inicioMes = new DateTime(hoy.Year, hoy.Month, 1);
+        var citadosMes = propias.Where(x => x.FechaHora.Date >= inicioMes && x.FechaHora.Date < inicioMes.AddMonths(1)).Where(x => x.FechaEntrevista.HasValue && x.Resultado == "Contestó" && x.Interes == "Sí" && !x.SoloObservacionListaNegra)
             .Select(x => string.IsNullOrWhiteSpace(x.Dni) ? "CEL:" + x.Celular : x.TipoDocumento + ":" + x.Dni.Trim().ToUpperInvariant())
             .Distinct(StringComparer.Ordinal).Count();
         var lista = propias.Where(x => x.FechaHora.Date >= d && x.FechaHora.Date <= h).ToList();
@@ -275,7 +322,7 @@ public class ReclutamientoController : Controller
         var historicas = propias.Select(x => x.Procedencia).Where(x => !string.IsNullOrWhiteSpace(x));
         var filtroProcedencias = nombresCatalogo.Concat(historicas).Distinct(StringComparer.Ordinal).ToList();
         if (!string.IsNullOrWhiteSpace(procedencia) && procedencia != "__sin_procedencia" && !filtroProcedencias.Contains(procedencia)) filtroProcedencias.Add(procedencia);
-        return new ReclutamientoViewModel { FechaMetas=hoy, LlamadasHoy=llamadasHoy.Where(x => !string.IsNullOrWhiteSpace(x.Celular)).Select(x => x.Celular.Trim()).Distinct(StringComparer.Ordinal).Count(), CitadosHoy=citadosHoy, ProcedenciasFiltro=filtroProcedencias, ProcedenciasActivas=catalogo?.Where(p => p.Activo).Select(p => p.Nombre).ToList() ?? new List<string>(), Desde=d, Hasta=h, Periodo=periodo, Buscar=buscar, Procedencia=procedencia, Resultado=resultado, Usuario=User.Identity?.Name ?? "Mi usuario", PeriodoRegistros=lista, Registros=q.ToList(), Bitacoras=bitacoras };
+        return new ReclutamientoViewModel { FechaMetas=hoy, LlamadasHoy=llamadasHoy.Where(x => !string.IsNullOrWhiteSpace(x.Celular)).Select(x => x.Celular.Trim()).Distinct(StringComparer.Ordinal).Count(), CitadosHoy=citadosHoy, CitadosMes=citadosMes, ProcedenciasFiltro=filtroProcedencias, ProcedenciasActivas=catalogo?.Where(p => p.Activo).Select(p => p.Nombre).ToList() ?? new List<string>(), Desde=d, Hasta=h, Periodo=periodo, Buscar=buscar, Procedencia=procedencia, Resultado=resultado, Usuario=User.Identity?.Name ?? "Mi usuario", PeriodoRegistros=lista, Registros=q.ToList(), Bitacoras=bitacoras };
     }
 
     [HttpGet("ConsultarCelular")]
@@ -459,7 +506,7 @@ public class ReclutamientoController : Controller
                 ModelState.AddModelError("Formulario.IdDistrito", "La conexión al catálogo no está configurada.");
             }
         }
-        if (!ModelState.IsValid) { if (catalogo == null && q.Resultado != "Contestó") catalogo = await CargarProcedenciasParaVista(ct); var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; return View(Vista,vm); }
+        if (!ModelState.IsValid) { if (catalogo == null && q.Resultado != "Contestó") catalogo = await CargarProcedenciasParaVista(ct); var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; await CargarMetasVigentes(vm, ct); return View(Vista,vm); }
         // V37: verificar nuevamente la coincidencia antes de guardar la anotación.
         if (q.Resultado == "Contestó" && q.TipoDocumento == "DNI" && !string.IsNullOrEmpty(q.Dni))
         {
@@ -473,14 +520,18 @@ public class ReclutamientoController : Controller
             }
             catch (SqlException) { ModelState.AddModelError("Formulario.Dni", "No se pudo verificar el documento. Intenta nuevamente."); }
             catch (InvalidOperationException) { ModelState.AddModelError("Formulario.Dni", "No se pudo verificar el documento. Intenta nuevamente."); }
-            if (!ModelState.IsValid) { var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; return View(Vista,vm); }
+            if (!ModelState.IsValid) { var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; await CargarMetasVigentes(vm, ct); return View(Vista,vm); }
         }
+        ReclutamientoViewModel? vmDuplicado = null;
         lock (Gate) {
         var anterior = Datos.LastOrDefault(x => x.UsuarioId == UsuarioId && x.Celular == q.Celular);
-        if (anterior != null && !(anterior.SoloObservacionListaNegra && q.Resultado == "Contestó" && anterior.Dni == q.Dni) && (!anterior.PuedeReintentar || q.Resultado != "Contestó" || !string.IsNullOrWhiteSpace(anterior.Nombres))) { ModelState.AddModelError("Formulario.Celular", "El número ya está registrado. Consulta su seguimiento; solo los contactos pendientes admiten nuevos intentos."); var vm=Construir("hoy",null,null,null,null,null,catalogo); vm.Formulario=q; vm.AbrirModal=true; return View(Vista,vm); }
+        if (anterior != null && !(anterior.SoloObservacionListaNegra && q.Resultado == "Contestó" && anterior.Dni == q.Dni) && (!anterior.PuedeReintentar || q.Resultado != "Contestó" || !string.IsNullOrWhiteSpace(anterior.Nombres))) { ModelState.AddModelError("Formulario.Celular", "El número ya está registrado. Consulta su seguimiento; solo los contactos pendientes admiten nuevos intentos."); vmDuplicado=Construir("hoy",null,null,null,null,null,catalogo); vmDuplicado.Formulario=q; vmDuplicado.AbrirModal=true; }
+        else {
         if (anterior != null && !string.IsNullOrWhiteSpace(anterior.Procedencia)) { q.Procedencia = anterior.Procedencia; q.DetalleProcedencia = anterior.DetalleProcedencia; }
         Datos.Add(new LlamadaRegistro { Id=++Secuencia, UsuarioId=UsuarioId!, FechaHora=Ahora, TipoDocumento=q.TipoDocumento, Dni=q.Dni, Nombres=q.Nombres?.Trim(), Apellidos=q.Apellidos, Celular=q.Celular, Edad=q.Edad, IdDistrito=q.IdDistrito, Distrito=q.Distrito, Procedencia=q.Procedencia, DetalleProcedencia=q.DetalleProcedencia, IdArea=q.IdArea, IdPuesto=q.IdPuesto, Area=q.Area, Puesto=q.Puesto, Experiencia=q.Experiencia, ActualmenteTrabaja=q.ActualmenteTrabaja, PretensionSalarial=q.PretensionSalarial, Disponibilidad=q.Disponibilidad, CursoSucamec=q.CursoSucamec, LicenciaL4=q.LicenciaL4, Resultado=q.Resultado, Interes=q.Interes, ProximaLlamada=q.ProximaLlamada?.Date, FechaEntrevista=q.FechaEntrevista?.Date, TipoEntrevista=q.TipoEntrevista, IdEmpresaEntrevista=q.IdEmpresaEntrevista, NombreEmpresaEntrevista=q.NombreEmpresaEntrevista, DireccionEntrevista=q.DireccionEntrevista, Observaciones=q.Observaciones });
         }
+        }
+        if (vmDuplicado != null) { await CargarMetasVigentes(vmDuplicado, ct); return View(Vista, vmDuplicado); }
         TempData["Exito"] = "Llamada registrada en memoria (prototipo).";
         return RedirectToAction(nameof(Index));
     }

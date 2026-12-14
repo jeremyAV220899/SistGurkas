@@ -76,9 +76,12 @@ public class LlamadaRegistro : RegistroLlamadaRequest
 }
 public class ReclutamientoViewModel
 {
-    // Valores fijos provisionales; se sustituirán por configuración por usuario en SQL.
-    public int MetaLlamadas { get; set; } = 20;
-    public int MetaCitados { get; set; } = 20;
+    // V48: null indica ausencia de objetivo vigente. Cero es un objetivo válido.
+    public int? MetaLlamadas { get; set; }
+    public int? MetaCitados { get; set; }
+    public int? MetaCitadosMes { get; set; }
+    public bool ErrorMetas { get; set; }
+    public int CitadosMes { get; set; }
     public DateTime FechaMetas { get; set; }
     public int LlamadasHoy { get; set; }
     public int CitadosHoy { get; set; }

@@ -448,12 +448,12 @@
                                     </div>
 
                                     <!-- ======== MÓDULOS ======== -->
-                                 
                                     <!--begin:Menu item - Recursos Humanos-->
                                     @{
                                         var controllerRRHH = ViewContext.RouteData.Values["controller"]?.ToString();
 
-                                        var reclutamientoActivo = controllerRRHH == "Reclutamiento";
+                                        var reclutamientoActivo = controllerRRHH == "Reclutamiento"
+                                        || controllerRRHH == "Metas";
 
                                         var personalActivo = controllerRRHH == "ListaNegra";
 
@@ -519,6 +519,25 @@
 
                                                     </div>
 
+                                                    <!-- Metas de reclutamiento -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerRRHH == "Metas" ? "active" : "")"
+                                                           asp-controller="Metas"
+                                                           asp-action="Index">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Metas de reclutamiento
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
                                                 </div>
 
                                             </div>
@@ -571,8 +590,6 @@
                                     </div>
 
                                     <!--end:Menu item - Recursos Humanos-->
-
-
 
                                     <!--begin:Menu item - Logística-->
                                     <div data-kt-menu-trigger="click"
