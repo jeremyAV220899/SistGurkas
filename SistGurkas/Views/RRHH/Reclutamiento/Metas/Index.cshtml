@@ -1,0 +1,176 @@
+﻿@using SistGurkas.Models.RRHH.Reclutamiento
+@model MetasViewModel
+@{
+ ViewData["Title"] = "Metas de reclutamiento";
+ var paginas = (int)Math.Max(1L, ((long)Model.Total + Model.Tamano - 1) / Model.Tamano);
+ var hoy = Model.Hoy.ToString("yyyy-MM-dd");
+ var mes = new DateTime(Model.Hoy.Year, Model.Hoy.Month, 1);
+ var siguiente = mes.AddMonths(1);
+}
+<div id="metasContenido">
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-4 mb-6">
+ <div><h1 class="fw-bold text-gray-900 mb-1">Metas de reclutamiento</h1><div class="text-muted">Objetivos permanentes por usuario, excepciones y auditoría.</div></div>
+ @if(Model.Seccion != "B") { <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#nuevaMeta"><i class="ki-duotone ki-plus fs-2"></i> @(Model.Seccion == "H" ? "Asignar meta" : "Nueva excepción")</button> }
+</div>
+@if(TempData["MetasAviso"] is string aviso){<div class="alert alert-success" role="status">@aviso</div>}
+@if(TempData["MetasError"] is string error){<div class="alert alert-danger" role="alert">@error</div>}
+<div class="card mb-5"><div class="card-body py-4">
+ <ul class="nav nav-line-tabs nav-line-tabs-2x mb-5 fs-6">
+ @foreach(var s in new[]{new {Id="H",Nombre="Metas asignadas"},new {Id="E",Nombre="Excepciones"},new {Id="B",Nombre="Bitácora"}}){
+ <li class="nav-item"><a class="nav-link @(Model.Seccion==s.Id?"active":"")" href="@Url.Action("Index","Metas",new{seccion=s.Id,idUsuario=Model.IdUsuario,tamano=Model.Tamano})">@s.Nombre</a></li>}
+ </ul>
+ <form method="get" action="@Url.Action("Index","Metas")" class="row g-3 align-items-end">
+ <input type="hidden" name="seccion" value="@Model.Seccion" />
+ <div class="col-md-6"><label class="form-label" for="filtroUsuario">Usuario</label><select name="idUsuario" id="filtroUsuario" class="form-select form-select-solid"><option value="">Todos los usuarios</option>@foreach(var u in Model.Usuarios){<option value="@u.IdUsuario" selected="@(Model.IdUsuario==u.IdUsuario)">@u.Usuario @(!u.Estado?"(Inactivo)":"")</option>}</select></div>
+ <div class="col-md-3"><label class="form-label" for="tamano">Registros por página</label><select id="tamano" name="tamano" class="form-select form-select-solid">@foreach(var n in new[]{10,25,50,100}){<option value="@n" selected="@(Model.Tamano==n)">@n</option>}</select></div>
+ <div class="col-md-3"><button class="btn btn-light-primary w-100">Aplicar</button></div>
+ </form>
+</div></div>
+<div class="card"><div class="card-body">
+ @if(Model.Seccion=="H"){
+ <div class="text-muted mb-4">Las metas se repiten automáticamente. La columna vigente muestra la configuración habitual, sin excepciones. Los cambios futuros se indican por fecha.</div>
+ <div class="table-responsive"><table class="table align-middle table-row-dashed gy-4"><thead><tr class="text-gray-500 fw-bold fs-7 text-uppercase"><th>Usuario</th><th>Vigente hoy<br/>Llamadas / citados</th><th>Vigente este mes<br/>Citados</th><th>Última configuración diaria</th><th>Última configuración mensual</th><th>Acciones</th></tr></thead><tbody>
+ @foreach(var m in Model.Filas){
+ var idDia="dia-"+m.IdUsuario; var idMes="mes-"+m.IdUsuario;
+ <tr><td class="fw-bold">@m.Usuario @if(!m.UsuarioActivo){<span class="badge badge-light-warning">Usuario inactivo</span>}</td><td>@(string.IsNullOrEmpty(m.VigenteDia)?"Sin meta":m.VigenteDia)</td><td>@(string.IsNullOrEmpty(m.VigenteMes)?"Sin meta":m.VigenteMes)</td>
+ <td><span class="fw-semibold">@m.Llamadas / @m.Citados</span><div class="text-muted fs-7">Desde @m.Inicio.ToString("dd/MM/yyyy") · @(m.ActivoDia?"Activa":"Suspendida")</div></td>
+ <td><span class="fw-semibold">@m.Mensual</span><div class="text-muted fs-7">Desde @m.Fin.ToString("MM/yyyy") · @(m.ActivoMes?"Activa":"Suspendida")</div></td>
+ <td class="text-nowrap">@if(m.UsuarioActivo){<button type="button" class="btn btn-sm btn-light-primary" data-bs-toggle="modal" data-bs-target="#@idDia">Editar diaria</button> <button type="button" class="btn btn-sm btn-light-primary" data-bs-toggle="modal" data-bs-target="#@idMes">Editar mensual</button>} <a class="btn btn-sm btn-light" href="@Url.Action("Index","Metas",new{seccion="B",idUsuario=m.IdUsuario})">Historial</a></td></tr>
+ }
+ </tbody></table></div>
+ }else if(Model.Seccion=="E"){
+ <div class="text-muted mb-4">Las excepciones sustituyen temporalmente los objetivos habituales del mismo tipo. No se eliminan registros.</div>
+ <div class="table-responsive"><table class="table align-middle table-row-dashed gy-4"><thead><tr class="text-gray-500 fw-bold fs-7 text-uppercase"><th>Usuario</th><th>Tipo / periodo</th><th>Llamadas día</th><th>Citados día</th><th>Citados mes</th><th>Motivo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+ @foreach(var m in Model.Filas){var id="cancelar-"+m.IdExcepcion; var estado=m.Cancelacion.HasValue?"Cancelada":m.Fin<Model.Hoy?"Finalizada":m.Inicio>Model.Hoy?"Programada":"Vigente";
+ <tr><td>@m.Usuario</td><td>@(m.Tipo=="D"?"Diaria":"Mensual")<div class="text-muted fs-7">@m.Inicio.ToString("dd/MM/yyyy") – @m.Fin.ToString("dd/MM/yyyy")</div></td><td>@(m.Llamadas?.ToString()??"—")</td><td>@(m.Citados?.ToString()??"—")</td><td>@(m.Mensual?.ToString()??"—")</td><td style="min-width:160px;overflow-wrap:anywhere">@m.Motivo</td><td><span class="badge badge-light">@estado</span>@if(m.Cancelacion.HasValue){<div class="text-muted fs-7">Desde @m.Cancelacion.Value.ToString("dd/MM/yyyy")</div>}</td><td>@if(!m.Cancelacion.HasValue&&m.Fin>=Model.Hoy){<button class="btn btn-sm btn-light-danger" type="button" data-bs-toggle="modal" data-bs-target="#@id">Cancelar excepción</button>} <a class="btn btn-sm btn-light" href="@Url.Action("Index","Metas",new{seccion="B",idUsuario=m.IdUsuario})">Historial</a></td></tr>}
+ </tbody></table></div>
+ }else{
+ <div class="text-muted mb-4">Historial de asignaciones, cambios y cancelaciones. Fecha y hora de Perú. Solo lectura.</div>
+ foreach(var b in Model.Movimientos){<div class="border border-gray-300 rounded p-4 mb-4"><div class="d-flex flex-wrap justify-content-between gap-2"><span class="fw-bold fs-5">@b.Accion · @b.Usuario</span><span class="text-muted">@b.Fecha.ToString("dd/MM/yyyy HH:mm:ss")</span></div><div class="text-muted mb-3">Responsable: @b.Responsable</div><div class="row g-3"><div class="col-md-6"><div class="bg-light rounded p-3 h-100"><div class="fw-semibold text-gray-600">Anterior</div><div style="overflow-wrap:anywhere">@(string.IsNullOrEmpty(b.Anterior)?"—":b.Anterior)</div></div></div><div class="col-md-6"><div class="bg-light-success rounded p-3 h-100"><div class="fw-semibold">Nuevo</div><div style="overflow-wrap:anywhere">@b.Nuevo</div></div></div></div><div class="mt-3" style="overflow-wrap:anywhere"><strong>Motivo:</strong> @b.Motivo</div></div>}
+ }
+ @if(Model.Total==0){<div class="text-center text-muted py-10">No hay registros para los filtros seleccionados.</div>}
+ <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-5"><span class="text-muted">@Model.Total registros · Página @Model.Pagina de @paginas</span><div class="d-flex gap-2">
+ @if(Model.Pagina>1){<a class="btn btn-sm btn-light" href="@Url.Action("Index","Metas",new{seccion=Model.Seccion,idUsuario=Model.IdUsuario,tamano=Model.Tamano,pagina=Model.Pagina-1})">Anterior</a>}
+ @if(Model.Pagina<paginas){<a class="btn btn-sm btn-light" href="@Url.Action("Index","Metas",new{seccion=Model.Seccion,idUsuario=Model.IdUsuario,tamano=Model.Tamano,pagina=Model.Pagina+1})">Siguiente</a>}
+ </div></div>
+</div></div>
+@if(Model.Seccion!="B"){
+<div class="modal fade" id="nuevaMeta" tabindex="-1" aria-labelledby="tituloNueva" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form method="post" action="@Url.Action(Model.Seccion=="H"?"Guardar":"Excepcion","Metas")" id="formNueva">
+ @Html.AntiForgeryToken()
+ <div class="modal-header"><h2 class="modal-title fs-4" id="tituloNueva">@(Model.Seccion=="H"?"Asignar metas permanentes":"Registrar excepción")</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+ <div class="modal-body">
+ <label for="usuarioNueva" class="form-label required">Usuario</label><select id="usuarioNueva" name="IdUsuario" class="form-select form-select-solid mb-4" required><option value="">Seleccionar usuario</option>@foreach(var u in Model.Usuarios){if(u.Estado){<option value="@u.IdUsuario" selected="@(Model.IdUsuario==u.IdUsuario)">@u.Usuario</option>}}</select>
+ @if(Model.Seccion=="H"){
+ <input type="hidden" name="Tipo" value="H" />
+ <div class="alert alert-light-primary">Las metas diarias aplican desde hoy y la mensual desde el mes actual. Se repiten sin vencimiento.</div>
+ <div class="row g-3 mb-4"><div class="col-6"><label class="form-label required" for="altaL">Llamadas por día</label><input id="altaL" name="Llamadas" class="form-control form-control-solid" type="number" min="0" max="2147483647" required /></div><div class="col-6"><label for="altaD" class="form-label required">Citados por día</label><input id="altaD" name="Citados" class="form-control form-control-solid" type="number" min="0" max="2147483647" required /></div></div>
+ <label for="altaM" class="form-label required">Citados por mes</label><input id="altaM" name="Mensual" class="form-control form-control-solid mb-4" type="number" min="0" max="2147483647" required />
+ }else{
+ <label for="tipoEx" class="form-label required">Tipo</label><select name="Tipo" id="tipoEx" class="form-select form-select-solid mb-4"><option value="D">Diaria · rango de fechas</option><option value="M">Mensual · un mes</option></select>
+ <div id="exDia"><div class="row g-3 mb-4"><div class="col-6"><label for="exInicio" class="form-label required">Desde</label><input id="exInicio" name="Inicio" type="date" min="@hoy" value="@hoy" class="form-control form-control-solid" required /></div><div class="col-6"><label for="exFin" class="form-label required">Hasta</label><input id="exFin" name="Fin" type="date" min="@hoy" value="@hoy" class="form-control form-control-solid" required /></div><div class="col-6"><label for="exL" class="form-label required">Llamadas por día</label><input id="exL" name="Llamadas" type="number" min="0" max="2147483647" class="form-control form-control-solid" required /></div><div class="col-6"><label for="exD" class="form-label required">Citados por día</label><input id="exD" name="Citados" type="number" min="0" max="2147483647" class="form-control form-control-solid" required /></div></div></div>
+ <div id="exMes" hidden><label for="exPeriodo" class="form-label required">Mes</label><input id="exPeriodo" type="month" min="@mes.ToString("yyyy-MM")" value="@mes.ToString("yyyy-MM")" class="form-control form-control-solid mb-4" disabled required /><input id="exMesInicio" name="Inicio" type="hidden" disabled /><label for="exM" class="form-label required">Citados por mes</label><input id="exM" name="Mensual" type="number" min="0" max="2147483647" class="form-control form-control-solid mb-4" required disabled /></div>
+ }
+ <label for="motivoNueva" class="form-label required">Motivo</label><textarea id="motivoNueva" name="Motivo" maxlength="500" rows="3" class="form-control form-control-solid" required></textarea>
+ </div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button><button class="btn btn-primary">Guardar</button></div>
+</form></div></div></div>
+}
+@if(Model.Seccion=="H"){
+ foreach(var m in Model.Filas){if(!m.UsuarioActivo){continue;}
+ foreach(var tipo in new[]{"D","M"}){
+ var diaria=tipo=="D"; var modal=(diaria?"dia-":"mes-")+m.IdUsuario; var vig=diaria?(m.Inicio>Model.Hoy?m.Inicio:Model.Hoy):(m.Fin>siguiente?m.Fin:siguiente); var minimo=diaria?(m.Inicio>Model.Hoy?m.Inicio:Model.Hoy):(m.Fin>mes?m.Fin:mes);
+ <div class="modal fade" id="@modal" tabindex="-1" aria-hidden="true" aria-labelledby="@(modal+"-titulo")" data-bs-backdrop="static" data-bs-keyboard="false"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="@Url.Action("Guardar","Metas")">
+ @Html.AntiForgeryToken()<input type="hidden" name="IdUsuario" value="@m.IdUsuario"/><input type="hidden" name="Tipo" value="@tipo"/><input type="hidden" name="Version" value="@m.Version"/>
+ <div class="modal-header"><h2 class="modal-title fs-4" id="@(modal+"-titulo")">Editar meta @(diaria?"diaria":"mensual") · @m.Usuario</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body">
+ @if(diaria){<label class="form-label required" for="@(modal+"-fecha")">Vigente desde</label><input id="@(modal+"-fecha")" name="Inicio" type="date" min="@minimo.ToString("yyyy-MM-dd")" value="@vig.ToString("yyyy-MM-dd")" class="form-control form-control-solid mb-4" required/><div class="row g-3 mb-4"><div class="col-6"><label class="form-label required" for="@(modal+"-l")">Llamadas por día</label><input id="@(modal+"-l")" name="Llamadas" type="number" min="0" max="2147483647" value="@m.Llamadas" class="form-control form-control-solid" required/></div><div class="col-6"><label class="form-label required" for="@(modal+"-d")">Citados por día</label><input id="@(modal+"-d")" name="Citados" type="number" min="0" max="2147483647" value="@m.Citados" class="form-control form-control-solid" required/></div></div>}
+ else{<label class="form-label required" for="@(modal+"-fecha")">Vigente desde el mes</label><input id="@(modal+"-fecha")" type="month" min="@minimo.ToString("yyyy-MM")" value="@vig.ToString("yyyy-MM")" class="form-control form-control-solid mb-4 mes-vigencia" required/><input type="hidden" name="Inicio" value="@vig.ToString("yyyy-MM-dd")"/><div class="text-muted mb-3">Por defecto, el próximo mes. Elegir el mes actual cambia su objetivo completo.</div><label class="form-label required" for="@(modal+"-m")">Citados por mes</label><input id="@(modal+"-m")" name="Mensual" type="number" min="0" max="2147483647" value="@m.Mensual" class="form-control form-control-solid mb-4" required/>}
+ <label class="form-label" for="@(modal+"-estado")">Estado desde la vigencia</label><select id="@(modal+"-estado")" name="Activo" class="form-select form-select-solid mb-4"><option value="true" selected="@(diaria?m.ActivoDia:m.ActivoMes)">Activa</option><option value="false" selected="@(!(diaria?m.ActivoDia:m.ActivoMes))">Suspendida</option></select>
+ <label class="form-label required" for="@(modal+"-motivo")">Motivo del cambio</label><textarea id="@(modal+"-motivo")" name="Motivo" class="form-control form-control-solid" maxlength="500" rows="3" required></textarea>
+ </div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button><button class="btn btn-primary">Guardar cambio</button></div></form></div></div></div>
+ }}
+}
+@if(Model.Seccion=="E"){
+ foreach(var m in Model.Filas){if(m.Cancelacion.HasValue||m.Fin<Model.Hoy){continue;}var modal="cancelar-"+m.IdExcepcion;
+ <div class="modal fade" id="@modal" tabindex="-1" aria-hidden="true" aria-labelledby="@(modal+"-titulo")" data-bs-backdrop="static" data-bs-keyboard="false"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post" action="@Url.Action("Cancelar","Metas")">
+ @Html.AntiForgeryToken()<input type="hidden" name="idUsuario" value="@m.IdUsuario"/><input type="hidden" name="idExcepcion" value="@m.IdExcepcion"/><input type="hidden" name="version" value="@m.Version"/>
+ <div class="modal-header"><h2 class="modal-title fs-4" id="@(modal+"-titulo")">Cancelar excepción</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><p>Usuario: <strong>@m.Usuario</strong>. @(m.Tipo=="D"?"La cancelación aplica desde hoy.":"La cancelación aplica al mes completo actual o impide que entre en vigor si es futura.") El historial no se elimina.</p><label class="form-label required" for="@(modal+"-motivo")">Motivo</label><textarea id="@(modal+"-motivo")" name="motivo" maxlength="500" rows="3" class="form-control form-control-solid" required></textarea></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button><button class="btn btn-danger">Confirmar cancelación</button></div></form></div></div></div>
+ }
+}
+</div>
+<div class="toast-container position-fixed top-0 end-0 p-4" style="z-index: 1090">
+ <div id="metasToast" class="toast align-items-center border-0" role="status" aria-live="polite" aria-atomic="true">
+  <div class="d-flex"><div class="toast-body fw-semibold" id="metasToastTexto"></div><button type="button" class="btn-close btn-close-white me-3 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button></div>
+ </div>
+ <div id="metasRecuperar" class="alert alert-warning shadow" hidden role="alert">No se pudo actualizar el listado. No vuelvas a guardar hasta consultar el estado.<button type="button" id="metasReintentar" class="btn btn-sm btn-light-warning d-block mt-2">Actualizar listado</button></div>
+</div>
+<script>
+(function(){
+ const root=document.getElementById('metasContenido');
+ const toast=document.getElementById('metasToast');
+ const recuperar=document.getElementById('metasRecuperar');
+ let ocupado=false, pendiente=false;
+ function avisar(texto,ok){
+  toast.classList.toggle('bg-success',ok);toast.classList.toggle('bg-danger',!ok);toast.classList.add('text-white');
+  document.getElementById('metasToastTexto').textContent=texto;
+  bootstrap.Toast.getOrCreateInstance(toast,{delay:5000}).show();
+ }
+ function sincronizar(){
+  const tipo=root.querySelector('#tipoEx');
+  if(tipo){const d=root.querySelector('#exDia'),m=root.querySelector('#exMes'),p=root.querySelector('#exPeriodo'),h=root.querySelector('#exMesInicio');
+   const mensual=tipo.value==='M';d.hidden=mensual;m.hidden=!mensual;d.querySelectorAll('input').forEach(x=>x.disabled=mensual);m.querySelectorAll('input').forEach(x=>x.disabled=!mensual);h.value=p.value+'-01';}
+  root.querySelectorAll('.mes-vigencia').forEach(x=>{x.form.querySelector('input[name="Inicio"]').value=x.value+'-01';});
+ }
+ function limpiar(form){const panel=form.querySelector('[data-meta-confirmar]');if(panel)panel.remove();const footer=form.querySelector('.modal-footer');if(footer)footer.hidden=false;}
+ root.addEventListener('change',e=>{sincronizar();const form=e.target.closest('form');if(form)limpiar(form);});
+ root.addEventListener('input',e=>{const form=e.target.closest('form');if(form)limpiar(form);});
+ root.addEventListener('hidden.bs.modal',e=>{const form=e.target.querySelector('form');if(form)limpiar(form);});
+ root.addEventListener('hide.bs.modal',e=>{if(ocupado)e.preventDefault();});
+ sincronizar();
+ async function actualizar(){
+  const r=await fetch(window.location.href,{credentials:'same-origin',cache:'no-store'});
+  if(!r.ok||r.redirected)throw new Error('Listado no disponible');
+  const doc=new DOMParser().parseFromString(await r.text(),'text/html');const nuevo=doc.getElementById('metasContenido');
+  if(!nuevo)throw new Error('Listado no disponible');
+  root.innerHTML=nuevo.innerHTML;sincronizar();pendiente=false;recuperar.hidden=true;
+ }
+ function bloquear(form,estado){form.querySelectorAll('button').forEach(b=>b.disabled=estado);}
+ async function enviar(form){
+  if(ocupado||pendiente)return;
+  sincronizar();if(!form.reportValidity()){limpiar(form);return;}
+  ocupado=true;bloquear(form,true);
+  let confirmado=false;
+  try{
+   const r=await fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'}});
+   if(r.redirected||!((r.headers.get('content-type')||'').includes('application/json'))){
+    if(r.status===401||r.status===403||r.status===400){avisar('No se autorizó la operación. Revisa tu sesión e inténtalo nuevamente.',false);return;}
+    throw new Error('Respuesta no verificable');
+   }
+   const datos=await r.json();
+   if(!r.ok||datos.ok!==true){avisar(datos.mensaje||'No se pudo completar la operación.',false);return;}
+   confirmado=true;
+   const modal=form.closest('.modal');ocupado=false;
+   if(modal&&modal.classList.contains('show'))await new Promise(resolve=>{modal.addEventListener('hidden.bs.modal',resolve,{once:true});bootstrap.Modal.getOrCreateInstance(modal).hide();});
+   ocupado=true;avisar(datos.mensaje||'Operación realizada correctamente.',true);
+   await actualizar();
+  }catch(e){pendiente=true;recuperar.hidden=false;if(!confirmado)avisar('No se pudo verificar el resultado. Consulta el listado antes de repetir la operación.',false);}
+  finally{ocupado=false;bloquear(form,false);limpiar(form);}
+ }
+ root.addEventListener('submit',e=>{
+  const form=e.target;if(form.method.toLowerCase()!=='post')return;
+  e.preventDefault();if(ocupado||pendiente)return;
+  sincronizar();if(!form.reportValidity())return;
+  limpiar(form);
+  const cancelar=form.action.toLowerCase().split('?')[0].endsWith('/cancelar');
+  const tipo=form.querySelector('[name="Tipo"]');const suspender=form.querySelector('[name="Activo"]')?.value==='false';
+  const titulo=cancelar?'¿Confirmar la cancelación?':suspender?'¿Confirmar la suspensión?':tipo&&tipo.value==='H'?'¿Confirmar la asignación?':'¿Confirmar los cambios?';
+  const panel=document.createElement('div');panel.setAttribute('data-meta-confirmar','');panel.className='border-top p-5 bg-light rounded-bottom';
+  const texto=document.createElement('div');texto.className='fw-bold fs-5 mb-2';texto.textContent=titulo;panel.appendChild(texto);
+  const detalle=document.createElement('p');detalle.className='text-muted mb-4';detalle.textContent='El movimiento quedará registrado en la bitácora.';panel.appendChild(detalle);
+  const acciones=document.createElement('div');acciones.className='d-flex justify-content-end gap-2';
+  const volver=document.createElement('button');volver.type='button';volver.className='btn btn-light';volver.textContent='Volver';volver.addEventListener('click',()=>limpiar(form));
+  const aceptar=document.createElement('button');aceptar.type='button';aceptar.className='btn '+(cancelar||suspender?'btn-danger':'btn-primary');aceptar.textContent='Confirmar';aceptar.addEventListener('click',()=>enviar(form));
+  acciones.append(volver,aceptar);panel.appendChild(acciones);form.querySelector('.modal-footer').hidden=true;form.appendChild(panel);aceptar.focus();
+ });
+ document.getElementById('metasReintentar').addEventListener('click',async()=>{if(ocupado)return;ocupado=true;try{const modal=root.querySelector('.modal.show');if(modal){ocupado=false;await new Promise(resolve=>{modal.addEventListener('hidden.bs.modal',resolve,{once:true});bootstrap.Modal.getOrCreateInstance(modal).hide();});ocupado=true;}await actualizar();avisar('Listado actualizado.',true);}catch(e){avisar('No se pudo actualizar el listado.',false);}finally{ocupado=false;}});
+})();
+</script>
