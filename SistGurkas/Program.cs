@@ -1,3 +1,4 @@
+using SistGurkas.Services.Estructura;
 using SistGurkas.Services.OpenAI;
 using SistGurkas.Services.Comercial;
 using Microsoft.AspNetCore.Http.Features;
@@ -33,6 +34,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddScoped<SeguridadAuthService>();
 builder.Services.AddHttpClient<IOpenAiTdrService, OpenAiTdrService>(c => c.Timeout = TimeSpan.FromMinutes(10));
 builder.Services.AddScoped<IComercialKAMService, ComercialKAMService>();
+builder.Services.AddScoped<IUnidadSedeService, UnidadSedeService>();
 
 var app = builder.Build();
 if (!app.Environment.IsDevelopment())
