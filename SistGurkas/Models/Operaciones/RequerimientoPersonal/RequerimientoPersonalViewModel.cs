@@ -21,7 +21,7 @@ public record SedeCatalogo(string Id, int EmpresaId, string Empresa, string Unid
 public record PuestoCatalogo(int Id, string Area, string Nombre);
 public class RequerimientoRequest
 {
-    public int Id { get; set; }
+    public long Id { get; set; }
     public int Version { get; set; }
     [Range(1,int.MaxValue)] public int EmpresaId { get; set; }
     [Required] public string UnidadId { get; set; } = "";
@@ -49,9 +49,9 @@ public class RequerimientoDetalle
 }
 public class RequerimientoRegistro
 {
-    public int Id { get; set; }
+    public long Id { get; set; }
     public int Version { get; set; }
-    public string Codigo => $"REQ-{Id:D6}";
+    public string Codigo => $"REQ-{Id:D8}";
     public string Usuario { get; set; } = "";
     public DateTime FechaSolicitud { get; set; }
     public string Estado { get; set; } = "Borrador";
@@ -63,7 +63,7 @@ public class RequerimientoRegistro
 public record RequerimientoMovimiento(DateTime Fecha, string Usuario, string Accion, string Motivo, string? Antes, string? Despues);
 public class RequerimientoAccion
 {
-    public int Id { get; set; }
+    public long Id { get; set; }
     public int Version { get; set; }
     [Required, StringLength(1000)] public string Motivo { get; set; } = "";
 }

@@ -119,6 +119,22 @@
                         <div class="app-navbar flex-shrink-0">
 
 
+                            @if (User.Identity?.IsAuthenticated == true)
+                            {
+                                <div id="snRoot" class="app-navbar-item ms-1 ms-md-3 position-relative" data-estado="@Url.Content("~/NotificacionesSeleccion/Estado")" data-listar="@Url.Content("~/NotificacionesSeleccion/Listar")" data-leer="@Url.Content("~/NotificacionesSeleccion/Leer")">
+                                    @Html.AntiForgeryToken()
+                                    <button id="snBell" type="button" class="btn btn-icon btn-active-light-primary position-relative" aria-label="Notificaciones" aria-expanded="false" aria-controls="snPanel">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+                                        <span id="snCount" class="badge badge-circle badge-danger position-absolute top-0 start-100 translate-middle d-none"></span>
+                                    </button>
+                                    <div id="snPanel" class="card shadow position-absolute end-0 top-100 d-none" style="width: min(360px, 85vw); z-index: 110;">
+                                        <div class="card-header min-h-50px px-4"><div class="card-title fw-bold fs-5">Notificaciones</div></div>
+                                        <div id="snList" class="card-body p-3 overflow-auto" style="max-height: 55vh;" aria-live="polite"></div>
+                                        <div class="card-footer p-3 d-flex justify-content-between align-items-center"><button id="snPrev" type="button" class="btn btn-sm btn-light">Anterior</button><span id="snPage"></span><button id="snNext" type="button" class="btn btn-sm btn-light">Siguiente</button></div>
+                                    </div>
+                                </div>
+                            }
+
                             <!-- USUARIO -->
 
                             <div class="app-navbar-item ms-1 ms-md-4"
@@ -2023,6 +2039,23 @@
     };
 </script>
 
+<script>
+(() => {
+ const root=document.getElementById('snRoot'); if(!root)return;
+ const el=id=>document.getElementById(id), bell=el('snBell'), panel=el('snPanel'), list=el('snList'), count=el('snCount');
+ let page=1, seq=0, loading=false, statusPromise=null, permitted=false;
+ const request=async(url,options={})=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});if(!r.ok||r.redirected||!(r.headers.get('content-type')||'').includes('application/json'))throw Error('Respuesta HTTP '+r.status);return r.json();};
+ function close(){seq++;loading=false;panel.classList.add('d-none');bell.setAttribute('aria-expanded','false');}
+ function hide(){permitted=false;count.classList.add('d-none');list.replaceChildren();line(list,'div','No se pudo verificar el acceso a las notificaciones.','text-muted p-2');const retry=line(list,'button','Reintentar','btn btn-sm btn-light-primary');retry.type='button';retry.onclick=async()=>{await status();if(permitted)load();};el('snPrev').disabled=true;el('snNext').disabled=true;}
+ function status(){if(statusPromise)return statusPromise;statusPromise=(async()=>{try{const d=await request(root.dataset.estado);if(!d.autorizado){hide();return;}permitted=true;count.textContent=d.sinLeer>99?'99+':String(d.sinLeer);count.classList.toggle('d-none',!d.sinLeer);}catch(error){console.warn('Notificaciones: error de contador',error);count.classList.add('d-none');if(!permitted)hide();}finally{statusPromise=null;}})();return statusPromise;}
+ function line(parent,tag,text,cls){const x=document.createElement(tag);x.textContent=text;x.className=cls;parent.append(x);return x;}
+ async function load(){if(!permitted)return;const token=++seq;loading=true;el('snPrev').disabled=true;el('snNext').disabled=true;list.textContent='Cargando…';try{const url=new URL(root.dataset.listar,location.href);url.searchParams.set('pagina',page);const d=await request(url);if(token!==seq)return;list.replaceChildren();if(!Array.isArray(d.filas))throw Error('Respuesta de listado inválida');if(!d.filas.length)line(list,'div','Sin notificaciones disponibles.','text-muted p-3');for(const n of d.filas){const item=document.createElement('div');item.className='border-bottom p-3';list.append(item);line(item,'div',(n.tipo==='REQUERIMIENTO_CANCELADO'?'Requerimiento cancelado · ':'Nuevo requerimiento · ')+n.codigo,'fw-bold');line(item,'div',n.cantidad+' vacantes · '+n.prioridad+' · '+n.estado,'fs-7');line(item,'div',n.fecha,'text-muted fs-8');if(!n.leida){const btn=line(item,'button','Marcar como leída','btn btn-sm btn-light-primary mt-2');btn.type='button';btn.onclick=async()=>{btn.disabled=true;try{const body=new URLSearchParams({id:n.id,__RequestVerificationToken:root.querySelector('input[name="__RequestVerificationToken"]').value});await request(root.dataset.leer,{method:'POST',body});await status();if(permitted&&!panel.classList.contains('d-none'))await load();}catch{btn.disabled=false;btn.textContent='Reintentar marcar como leída';}};}else line(item,'div','Leída','text-muted fs-8');}el('snPage').textContent=String(page);el('snPrev').disabled=page===1;el('snNext').disabled=d.filas.length<20;}catch(error){console.warn('Notificaciones: error de listado',error);if(token===seq){list.replaceChildren();line(list,'div','No se pudieron consultar las notificaciones.','text-muted p-2');const retry=line(list,'button','Reintentar','btn btn-sm btn-light-primary mt-2');retry.type='button';retry.onclick=()=>load();}}finally{if(token===seq)loading=false;}}
+ bell.onclick=async()=>{if(!panel.classList.contains('d-none')){close();return;}page=1;panel.classList.remove('d-none');bell.setAttribute('aria-expanded','true');if(!permitted){list.textContent='Consultando notificaciones…';await status();}if(panel.classList.contains('d-none'))return;if(permitted)load();else hide();};
+ el('snPrev').onclick=()=>{if(!loading&&page>1){page--;load();}};el('snNext').onclick=()=>{if(!loading){page++;load();}};
+ document.addEventListener('click',e=>{if(!root.contains(e.target))close();});document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+ status();setInterval(()=>{if(!document.hidden)status();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)status();});
+})();
+</script>
     @await RenderSectionAsync("Scripts", required: false)
 
 </body>
