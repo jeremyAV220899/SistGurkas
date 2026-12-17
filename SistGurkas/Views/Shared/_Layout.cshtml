@@ -123,14 +123,17 @@
                             {
                                 <div id="snRoot" class="app-navbar-item ms-1 ms-md-3 position-relative" data-estado="@Url.Content("~/NotificacionesSeleccion/Estado")" data-listar="@Url.Content("~/NotificacionesSeleccion/Listar")" data-leer="@Url.Content("~/NotificacionesSeleccion/Leer")">
                                     @Html.AntiForgeryToken()
-                                    <button id="snBell" type="button" class="btn btn-icon btn-active-light-primary position-relative" aria-label="Notificaciones" aria-expanded="false" aria-controls="snPanel">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+                                    <button id="snBell" type="button" class="btn btn-icon btn-custom btn-icon-muted btn-active-light btn-active-color-primary w-35px h-35px position-relative" aria-label="Notificaciones" aria-expanded="false" aria-controls="snPanel">
+                                        <i class="ki-duotone ki-notification-status fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span><span class="path3"></span><span class="path4"></span></i>
                                         <span id="snCount" class="badge badge-circle badge-danger position-absolute top-0 start-100 translate-middle d-none"></span>
                                     </button>
-                                    <div id="snPanel" class="card shadow position-absolute end-0 top-100 d-none" style="width: min(360px, 85vw); z-index: 110;">
-                                        <div class="card-header min-h-50px px-4"><div class="card-title fw-bold fs-5">Notificaciones</div></div>
-                                        <div id="snList" class="card-body p-3 overflow-auto" style="max-height: 55vh;" aria-live="polite"></div>
-                                        <div class="card-footer p-3 d-flex justify-content-between align-items-center"><button id="snPrev" type="button" class="btn btn-sm btn-light">Anterior</button><span id="snPage"></span><button id="snNext" type="button" class="btn btn-sm btn-light">Siguiente</button></div>
+                                    <div id="snPanel" class="card shadow position-absolute end-0 top-100 d-none" style="width: min(375px, 85vw); z-index: 110;">
+                                        <div class="d-flex flex-column bgi-no-repeat rounded-top" style="background-color: #344bb0; background-image: url('@Url.Content("~/assets/media/misc/menu-header-bg.jpg")'); background-size: cover; background-position: center;">
+                                            <h3 class="text-white fw-semibold px-9 mt-10 mb-6">Notificaciones <span id="snHeaderCount" class="fs-8 opacity-75 ps-3" aria-live="polite"></span></h3>
+                                            <div class="nav nav-line-tabs nav-line-tabs-2x nav-stretch fw-semibold px-9"><span class="nav-link text-white pb-4 active">Avisos</span></div>
+                                        </div>
+                                        <div id="snList" class="scroll-y mh-325px my-5 px-8" style="max-height: min(325px, 45vh);" aria-live="polite"></div>
+                                        <div class="py-3 text-center border-top d-flex justify-content-between align-items-center px-5 gap-2"><button id="snPrev" type="button" class="btn btn-sm btn-color-gray-600 btn-active-color-primary" disabled>Anterior</button><span id="snPage" class="text-muted fs-7"></span><button id="snNext" type="button" class="btn btn-sm btn-color-gray-600 btn-active-color-primary" disabled>Siguiente</button></div>
                                     </div>
                                 </div>
                             }
@@ -1786,6 +1789,7 @@
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Oportunidades"><span class="menu-icon"><i class="ki-duotone ki-chart-simple fs-2"></i></span><span class="menu-title">Oportunidades / Funnel</span></a></div>
 
 
+
                                     <!--begin:Menu item - Gestión del Sistema-->
                                     @{
                                         var controllerConfigRec = ViewContext.RouteData.Values["controller"]?.ToString();
@@ -1796,9 +1800,16 @@
                                         controllerConfigRec == "Puestos" ||
                                         controllerConfigRec == "Procedencias";
 
+                                        var seguridadActivo =
+                                        controllerConfigRec == "Usuarios" ||
+                                        controllerConfigRec == "Roles" ||
+                                        controllerConfigRec == "Permisos" ||
+                                        controllerConfigRec == "Auditoria";
+
                                         var gestionSistemaActivo =
                                         controllerConfigRec == "Empresa" ||
-                                        configRecActivo;
+                                        configRecActivo ||
+                                        seguridadActivo;
                                     }
 
                                     <!-- ======== Gestión del Sistema ======== -->
@@ -1808,7 +1819,6 @@
                                         <!--begin:Menu link-->
                                         <span class="menu-link">
 
-                                            <!-- Icono -->
                                             <span class="menu-icon">
                                                 <i class="ki-duotone ki-setting-2 fs-2">
                                                     <span class="path1"></span>
@@ -1816,12 +1826,10 @@
                                                 </i>
                                             </span>
 
-                                            <!-- Título -->
                                             <span class="menu-title">
                                                 Gestión del Sistema
                                             </span>
 
-                                            <!-- Flecha -->
                                             <span class="menu-arrow"></span>
 
                                         </span>
@@ -1866,7 +1874,6 @@
 
                                                 </span>
 
-                                                <!-- Sub Modulos -->
                                                 <div class="menu-sub menu-sub-accordion">
 
                                                     <!-- ======== Dashboard ======== -->
@@ -1888,7 +1895,7 @@
 
                                                     </div>
 
-                                                    <!-- ======== Areas ======== -->
+                                                    <!-- ======== Áreas ======== -->
                                                     <div class="menu-item">
 
                                                         <a class="menu-link @(controllerConfigRec == "Areas" ? "active" : "")"
@@ -1949,11 +1956,110 @@
 
                                             </div>
 
+                                            <!-- ======== Seguridad y Accesos ======== -->
+                                            <div data-kt-menu-trigger="click"
+                                                 class="menu-item menu-accordion @(seguridadActivo ? "here show" : "")">
+
+                                                <span class="menu-link">
+
+                                                    <span class="menu-bullet">
+                                                        <span class="bullet bullet-dot"></span>
+                                                    </span>
+
+                                                    <span class="menu-title">
+                                                        Seguridad y Accesos
+                                                    </span>
+
+                                                    <span class="menu-arrow"></span>
+
+                                                </span>
+
+                                                <div class="menu-sub menu-sub-accordion">
+
+                                                    <!-- ======== Usuarios ======== -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerConfigRec == "Usuarios" ? "active" : "")"
+                                                           href="@Url.Content("~/Configuracion/Usuarios")">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Usuarios
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
+                                                    <!-- ======== Roles ======== -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerConfigRec == "Roles" ? "active" : "")"
+                                                           href="@Url.Content("~/Configuracion/Roles")">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Roles
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
+                                                    <!-- ======== Permisos ======== -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerConfigRec == "Permisos" ? "active" : "")"
+                                                           href="@Url.Content("~/Configuracion/Permisos")">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Permisos
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
+                                                    <!-- ======== Auditoría ======== -->
+                                                    <div class="menu-item">
+
+                                                        <a class="menu-link @(controllerConfigRec == "Auditoria" ? "active" : "")"
+                                                           href="@Url.Content("~/Configuracion/Auditoria")">
+
+                                                            <span class="menu-bullet">
+                                                                <span class="bullet bullet-dot"></span>
+                                                            </span>
+
+                                                            <span class="menu-title">
+                                                                Auditoría
+                                                            </span>
+
+                                                        </a>
+
+                                                    </div>
+
+                                                </div>
+
+                                            </div>
+                                            <!-- ======== Fin Seguridad y Accesos ======== -->
+
                                         </div>
                                         <!--end:Menu sub-->
 
                                     </div>
                                     <!--end:Menu item - Gestión del Sistema-->
+
+
 
                                 </div>
 
@@ -2042,15 +2148,23 @@
 <script>
 (() => {
  const root=document.getElementById('snRoot'); if(!root)return;
- const el=id=>document.getElementById(id), bell=el('snBell'), panel=el('snPanel'), list=el('snList'), count=el('snCount');
+ const el=id=>document.getElementById(id), bell=el('snBell'), panel=el('snPanel'), list=el('snList'), count=el('snCount'), headerCount=el('snHeaderCount');
  let page=1, seq=0, loading=false, statusPromise=null, permitted=false;
  const request=async(url,options={})=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});if(!r.ok||r.redirected||!(r.headers.get('content-type')||'').includes('application/json'))throw Error('Respuesta HTTP '+r.status);return r.json();};
- function close(){seq++;loading=false;panel.classList.add('d-none');bell.setAttribute('aria-expanded','false');}
- function hide(){permitted=false;count.classList.add('d-none');list.replaceChildren();line(list,'div','No se pudo verificar el acceso a las notificaciones.','text-muted p-2');const retry=line(list,'button','Reintentar','btn btn-sm btn-light-primary');retry.type='button';retry.onclick=async()=>{await status();if(permitted)load();};el('snPrev').disabled=true;el('snNext').disabled=true;}
- function status(){if(statusPromise)return statusPromise;statusPromise=(async()=>{try{const d=await request(root.dataset.estado);if(!d.autorizado){hide();return;}permitted=true;count.textContent=d.sinLeer>99?'99+':String(d.sinLeer);count.classList.toggle('d-none',!d.sinLeer);}catch(error){console.warn('Notificaciones: error de contador',error);count.classList.add('d-none');if(!permitted)hide();}finally{statusPromise=null;}})();return statusPromise;}
+ function close(){cancelHoverClose();openAttempt++;seq++;loading=false;panel.classList.add('d-none');bell.setAttribute('aria-expanded','false');}
+ function hide(){permitted=false;headerCount.textContent='';count.classList.add('d-none');list.replaceChildren();line(list,'div','No se pudo verificar el acceso a las notificaciones.','text-muted p-2');const retry=line(list,'button','Reintentar','btn btn-sm btn-light-primary');retry.type='button';retry.onclick=async()=>{await status();if(permitted)load();};el('snPrev').disabled=true;el('snNext').disabled=true;}
+ function status(){if(statusPromise)return statusPromise;statusPromise=(async()=>{try{const d=await request(root.dataset.estado);if(!d.autorizado){hide();return;}permitted=true;headerCount.textContent=String(d.sinLeer)+' sin leer';count.textContent=d.sinLeer>99?'99+':String(d.sinLeer);count.classList.toggle('d-none',!d.sinLeer);}catch(error){console.warn('Notificaciones: error de contador',error);headerCount.textContent='';count.classList.add('d-none');if(!permitted)hide();}finally{statusPromise=null;}})();return statusPromise;}
  function line(parent,tag,text,cls){const x=document.createElement(tag);x.textContent=text;x.className=cls;parent.append(x);return x;}
- async function load(){if(!permitted)return;const token=++seq;loading=true;el('snPrev').disabled=true;el('snNext').disabled=true;list.textContent='Cargando…';try{const url=new URL(root.dataset.listar,location.href);url.searchParams.set('pagina',page);const d=await request(url);if(token!==seq)return;list.replaceChildren();if(!Array.isArray(d.filas))throw Error('Respuesta de listado inválida');if(!d.filas.length)line(list,'div','Sin notificaciones disponibles.','text-muted p-3');for(const n of d.filas){const item=document.createElement('div');item.className='border-bottom p-3';list.append(item);line(item,'div',(n.tipo==='REQUERIMIENTO_CANCELADO'?'Requerimiento cancelado · ':'Nuevo requerimiento · ')+n.codigo,'fw-bold');line(item,'div',n.cantidad+' vacantes · '+n.prioridad+' · '+n.estado,'fs-7');line(item,'div',n.fecha,'text-muted fs-8');if(!n.leida){const btn=line(item,'button','Marcar como leída','btn btn-sm btn-light-primary mt-2');btn.type='button';btn.onclick=async()=>{btn.disabled=true;try{const body=new URLSearchParams({id:n.id,__RequestVerificationToken:root.querySelector('input[name="__RequestVerificationToken"]').value});await request(root.dataset.leer,{method:'POST',body});await status();if(permitted&&!panel.classList.contains('d-none'))await load();}catch{btn.disabled=false;btn.textContent='Reintentar marcar como leída';}};}else line(item,'div','Leída','text-muted fs-8');}el('snPage').textContent=String(page);el('snPrev').disabled=page===1;el('snNext').disabled=d.filas.length<20;}catch(error){console.warn('Notificaciones: error de listado',error);if(token===seq){list.replaceChildren();line(list,'div','No se pudieron consultar las notificaciones.','text-muted p-2');const retry=line(list,'button','Reintentar','btn btn-sm btn-light-primary mt-2');retry.type='button';retry.onclick=()=>load();}}finally{if(token===seq)loading=false;}}
- bell.onclick=async()=>{if(!panel.classList.contains('d-none')){close();return;}page=1;panel.classList.remove('d-none');bell.setAttribute('aria-expanded','true');if(!permitted){list.textContent='Consultando notificaciones…';await status();}if(panel.classList.contains('d-none'))return;if(permitted)load();else hide();};
+ async function load(){if(!permitted)return;const token=++seq;loading=true;el('snPrev').disabled=true;el('snNext').disabled=true;list.textContent='Cargando…';try{const url=new URL(root.dataset.listar,location.href);url.searchParams.set('pagina',page);const d=await request(url);if(token!==seq)return;list.replaceChildren();if(!Array.isArray(d.filas))throw Error('Respuesta de listado inválida');if(!d.filas.length)line(list,'div','Sin notificaciones disponibles.','text-muted p-3');for(const n of d.filas){const cancelled=n.tipo==='REQUERIMIENTO_CANCELADO';const item=line(list,'div','','d-flex align-items-start py-4 gap-3');const symbol=line(item,'div','','symbol symbol-35px flex-shrink-0');const label=line(symbol,'span','', 'symbol-label '+(cancelled?'bg-light-danger':'bg-light-primary'));const icon=line(label,'i','', 'ki-duotone '+(cancelled?'ki-information text-danger':'ki-abstract-28 text-primary')+' fs-2');icon.setAttribute('aria-hidden','true');for(let i=1;i<=(cancelled?3:2);i++)line(icon,'span','','path'+i);const content=line(item,'div','','flex-grow-1');content.style.minWidth='0';line(content,'div',(cancelled?'Requerimiento cancelado · ':'Nuevo requerimiento · ')+n.codigo,'fs-6 text-gray-800 fw-bold text-break');line(content,'div',n.cantidad+' vacantes · '+n.prioridad+' · '+n.estado,'text-muted fs-7 text-break');line(content,'span',n.fecha,'badge badge-light fs-8 mt-2');if(!n.leida){const btn=line(content,'button','Marcar como leída','btn btn-sm btn-light-primary mt-2 d-block');btn.type='button';btn.onclick=async()=>{btn.disabled=true;try{const body=new URLSearchParams({id:n.id,__RequestVerificationToken:root.querySelector('input[name="__RequestVerificationToken"]').value});await request(root.dataset.leer,{method:'POST',body});await status();if(permitted&&!panel.classList.contains('d-none'))await load();}catch{btn.disabled=false;btn.textContent='Reintentar marcar como leída';}};}else line(content,'div','Leída','text-muted fs-8 mt-2');}el('snPage').textContent=String(page);el('snPrev').disabled=page===1;el('snNext').disabled=d.filas.length<20;}catch(error){console.warn('Notificaciones: error de listado',error);if(token===seq){list.replaceChildren();line(list,'div','No se pudieron consultar las notificaciones.','text-muted p-2');const retry=line(list,'button','Reintentar','btn btn-sm btn-light-primary mt-2');retry.type='button';retry.onclick=()=>load();}}finally{if(token===seq)loading=false;}}
+ let hoverTimer=null, openAttempt=0;
+ const hoverDesktop=()=>window.matchMedia('(min-width: 992px) and (hover: hover) and (pointer: fine)').matches;
+ function cancelHoverClose(){clearTimeout(hoverTimer);hoverTimer=null;}
+ async function openPanel(){if(!panel.classList.contains('d-none'))return;const attempt=++openAttempt;page=1;panel.classList.remove('d-none');bell.setAttribute('aria-expanded','true');if(!permitted){list.textContent='Consultando notificaciones…';await status();}if(attempt!==openAttempt||panel.classList.contains('d-none'))return;if(permitted)load();else hide();}
+ bell.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&hoverDesktop()){cancelHoverClose();openPanel();}});
+ root.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')cancelHoverClose();});
+ root.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&hoverDesktop()){cancelHoverClose();hoverTimer=setTimeout(()=>{if(!root.matches(':hover')&&!panel.contains(document.activeElement))close();},200);}});
+ root.addEventListener('focusout',e=>{if(hoverDesktop()&&!root.contains(e.relatedTarget)&&!root.matches(':hover'))close();});
+ bell.onclick=e=>{cancelHoverClose();if(hoverDesktop()&&e.detail>0&&(!e.pointerType||e.pointerType==='mouse')){openPanel();return;}if(!panel.classList.contains('d-none'))close();else openPanel();};
  el('snPrev').onclick=()=>{if(!loading&&page>1){page--;load();}};el('snNext').onclick=()=>{if(!loading){page++;load();}};
  document.addEventListener('click',e=>{if(!root.contains(e.target))close();});document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
  status();setInterval(()=>{if(!document.hidden)status();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)status();});
