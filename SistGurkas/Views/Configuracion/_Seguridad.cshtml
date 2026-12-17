@@ -217,7 +217,20 @@
                         @foreach(var group in Model.Opciones.GroupBy(r=>usuarios?"Roles":V(r,"Modulo")))
                         {
                             <div class="border rounded p-4 mb-4 seg-group @(usuarios?"seg-role-group":"")">
-                                <h4 class="fs-6 fw-bold mb-3">@group.Key</h4>
+                                @if(roles&&PuedeAsignar)
+                                {
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                        <h4 class="fs-6 fw-bold mb-0">@group.Key</h4>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button type="button" class="btn btn-sm btn-light-primary seg-permission-all" title="Seleccionar todos los permisos editables de este módulo, incluso los ocultos por la búsqueda">Seleccionar todo</button>
+                                            <button type="button" class="btn btn-sm btn-light seg-permission-none" title="Desmarcar todos los permisos editables de este módulo, incluso los ocultos por la búsqueda">Desmarcar todo</button>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <h4 class="fs-6 fw-bold mb-3">@group.Key</h4>
+                                }
                                 @if(usuarios){
                                     <div class="row g-3 align-items-end mb-4">
                                         <div class="col-md-7"><label for="seg-role-search" class="form-label">Buscar rol</label><input type="search" id="seg-role-search" class="form-control form-control-solid seg-role-search" placeholder="Buscar por nombre o código" autocomplete="off"/></div>
@@ -277,7 +290,7 @@
         if(window.toastr){if(ok)toastr.success(m);else toastr.error(m);}
         else{const x=document.querySelector('#seg-mensaje');if(x){x.className='alert mb-4 '+(ok?'alert-success':'alert-danger');x.textContent=m;}}
     }
-    function mostrarModal(modal){if(!modal||!window.bootstrap?.Modal)throw new Error('No se pudo abrir el modal. Verifique Bootstrap de Metronic.');actualizarRoles(modal.querySelector(".seg-role-group"));bootstrap.Modal.getOrCreateInstance(modal).show();}
+    function mostrarModal(modal){if(!modal||!window.bootstrap?.Modal)throw new Error('No se pudo abrir el modal. Verifique Bootstrap de Metronic.');actualizarRoles(modal.querySelector(".seg-role-group"));actualizarEstadoPermisos(modal);bootstrap.Modal.getOrCreateInstance(modal).show();}
     function cerrarModal(modal){return new Promise(resolve=>{if(!modal||!modal.classList.contains('show')){resolve();return;}modal.addEventListener('hidden.bs.modal',resolve,{once:true});bootstrap.Modal.getOrCreateInstance(modal).hide();});}
     function limpiarUrlDetalle(){const url=new URL(location.href);if(url.searchParams.has('id')){url.searchParams.delete('id');history.replaceState(history.state,'',url);}}
     function iniciar(){const modal=root()?.querySelector('#seg-detalle');if(modal){try{mostrarModal(modal);}catch(err){aviso(err.message,false);}}}
@@ -358,9 +371,39 @@
     document.addEventListener('change',e=>{if(e.target.matches('#seg-root .seg-role-size, #seg-root .seg-role-filter'))actualizarRoles(e.target.closest('.seg-role-group'),true);});
     document.addEventListener('click',e=>{const btn=e.target.closest('#seg-root .seg-role-prev, #seg-root .seg-role-next');if(btn&&!btn.disabled)actualizarRoles(btn.closest('.seg-role-group'),false,btn.classList.contains('seg-role-next')?1:-1);});
     document.addEventListener('input',e=>{if(!e.target.matches('#seg-root .seg-option-filter'))return;const q=e.target.value.toLocaleLowerCase().trim();const modal=e.target.closest('.modal');modal.querySelectorAll('.seg-option').forEach(el=>el.classList.toggle('d-none',!el.textContent.toLocaleLowerCase().includes(q)));modal.querySelectorAll('.seg-group').forEach(g=>g.classList.toggle('d-none',!g.querySelector('.seg-option:not(.d-none)')));});
+    // V10: selección masiva por módulo de permisos; nunca modificar opciones deshabilitadas.
+    function permisosEditables(group){
+        return Array.from(group.querySelectorAll('input[name=ids]:not(:disabled)'));
+    }
+    function actualizarEstadoPermisos(modal){
+        if(!modal)return;
+        modal.querySelectorAll('.seg-group').forEach(group=>{
+            const all=group.querySelector('.seg-permission-all');
+            const none=group.querySelector('.seg-permission-none');
+            if(!all||!none)return;
+            const options=permisosEditables(group);
+            all.disabled=!options.some(x=>!x.checked);
+            none.disabled=!options.some(x=>x.checked);
+        });
+    }
+    function actualizarConteoAsignaciones(modal){
+        const count=modal?.querySelector('.seg-count');
+        if(count)count.textContent=modal.querySelectorAll('input[name=ids]:checked').length;
+    }
+    document.addEventListener('click',e=>{
+        const btn=e.target.closest('#seg-root .seg-permission-all, #seg-root .seg-permission-none');
+        if(!btn||btn.disabled||busy)return;
+        const group=btn.closest('.seg-group');
+        const modal=btn.closest('.modal');
+        if(!group||!modal)return;
+        const seleccionar=btn.classList.contains('seg-permission-all');
+        permisosEditables(group).forEach(x=>{x.checked=seleccionar;});
+        actualizarConteoAsignaciones(modal);
+        actualizarEstadoPermisos(modal);
+    });
     document.addEventListener('change',e=>{
         if(e.target.matches('#seg-root #seg-tamano')){e.target.form.requestSubmit();return;}
-        if(!e.target.matches('#seg-root input[name=ids]'))return;const modal=e.target.closest('.modal');modal.querySelector('.seg-count').textContent=modal.querySelectorAll('input[name=ids]:checked').length;actualizarRoles(e.target.closest('.seg-role-group'));
+        if(!e.target.matches('#seg-root input[name=ids]'))return;const modal=e.target.closest('.modal');actualizarConteoAsignaciones(modal);actualizarRoles(e.target.closest('.seg-role-group'));actualizarEstadoPermisos(modal);
     });
     document.addEventListener('hide.bs.modal',e=>{if(e.target.matches('#seg-root .seg-modal')&&busy&&e.target.dataset.saving==='1')e.preventDefault();});
     document.addEventListener('hidden.bs.modal',e=>{if(!e.target.matches('#seg-root .seg-modal'))return;e.target.querySelectorAll('input[type=password]').forEach(x=>x.value='');if(e.target.id==='seg-detalle')limpiarUrlDetalle();});
