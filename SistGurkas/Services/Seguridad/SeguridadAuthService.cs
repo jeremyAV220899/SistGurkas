@@ -10,6 +10,14 @@ public sealed class SeguridadAuthService(IConfiguration config)
     private string Cs => config.GetConnectionString("SistGurkas") ?? throw new InvalidOperationException("Falta ConnectionStrings:SistGurkas.");
     private readonly PasswordHasher<AuthUser> _hasher = new();
 
+    // V12: alta administrativa con el mismo hasher que Bootstrap y AutenticarAsync.
+    public string GenerarHashParaAlta(string usuario, string clave)
+    {
+        if (string.IsNullOrWhiteSpace(usuario) || clave is null || clave.Length < 12 || clave.Length > 128 || string.IsNullOrWhiteSpace(clave))
+            throw new ArgumentException("Datos de alta inválidos.");
+        return _hasher.HashPassword(new AuthUser { Usuario = usuario.Trim() }, clave);
+    }
+
     public async Task<bool> BootstrapDisponibleAsync()
     {
         await using var cn = new SqlConnection(Cs);

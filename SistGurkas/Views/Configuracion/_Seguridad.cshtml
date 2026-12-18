@@ -10,7 +10,7 @@
     bool Puede(string p)=>Model.Escritura&&Model.Permisos.Contains(p);
     var usuarios=Model.Seccion=="Usuarios"; var roles=Model.Seccion=="Roles"; var audit=Model.Seccion=="Auditoria"; var permisos=Model.Seccion=="Permisos";
     bool PuedeAsignar=(usuarios||roles)&&Puede("ERP.ROLES.ADMINISTRAR");
-    bool puedeCrear=(usuarios&&Puede("ERP.USUARIOS.CREAR")&&Model.Claves)||((roles||permisos)&&Puede("ERP.ROLES.ADMINISTRAR"));
+    bool puedeCrear=(usuarios&&Puede("ERP.USUARIOS.CREAR")&&Model.AltaDisponible)||((roles||permisos)&&Puede("ERP.ROLES.ADMINISTRAR"));
     bool puedeEditar=(usuarios&&Puede("ERP.USUARIOS.EDITAR"))||(roles&&Puede("ERP.ROLES.ADMINISTRAR"));
     var ruta=Url.Content("~/Configuracion/"+Model.Seccion);
     var paginas=Math.Max(1,(Model.Total+Model.Tamano-1)/Model.Tamano);
@@ -43,11 +43,12 @@
             <div class="card-toolbar d-flex flex-wrap gap-2 m-0">
                 <button type="button" class="btn btn-light-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#seg-filtros" aria-controls="seg-filtros" aria-expanded="false"><i class="ki-duotone ki-filter fs-3"><span class="path1"></span><span class="path2"></span></i>Filtros</button>
                 @if(puedeCrear){<button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#seg-crear"><i class="ki-duotone ki-plus fs-3"></i> Nuevo @singular</button>}
-                @if(usuarios&&Puede("ERP.USUARIOS.CREAR")&&!Model.Claves){<button type="button" class="btn btn-light-primary btn-sm" disabled title="Generador de hash pendiente">Nuevo usuario</button>}
+                @if(usuarios&&Puede("ERP.USUARIOS.CREAR")&&!Model.AltaDisponible){<button type="button" class="btn btn-light-primary btn-sm" disabled title="@Model.AltaAviso">Nuevo usuario</button>}
             </div>
         </div>
         <div class="card-body pt-4">
-            @if(usuarios&&!Model.Claves){<div class="alert alert-warning py-3 fs-7 mb-4">Alta de usuarios y restablecimiento de contraseña pendientes del generador de hash existente.</div>}
+            @if(usuarios&&Puede("ERP.USUARIOS.CREAR")&&!Model.AltaDisponible){<div class="alert alert-warning py-3 fs-7 mb-4">@Model.AltaAviso</div>}
+            @if(usuarios&&!Model.Claves&&Puede("ERP.USUARIOS.RESETEAR_CLAVE")){<div class="text-muted fs-7 mb-3">Restablecimiento de contraseña pendiente de verificar el flujo de cambio de clave.</div>}
             @if(audit){<div class="text-muted fs-7 mb-4">Hasta 1000 eventos por consulta. El filtro de evento requiere el código exacto.</div>}
             <form class="collapse mb-4" id="seg-filtros" method="get" action="@ruta">
                 <div class="border rounded bg-light p-4">
@@ -146,9 +147,33 @@
                         @if(usuarios){
                             <div class="col-md-6"><label class="form-label required" for="seg-c-usuario">Usuario</label><input id="seg-c-usuario" class="form-control form-control-solid" name="usuario" maxlength="80" required/></div>
                             <div class="col-md-6"><label class="form-label" for="seg-c-correo">Correo</label><input id="seg-c-correo" class="form-control form-control-solid" type="email" name="correo" maxlength="180"/></div>
-                            <div class="col-md-6"><label class="form-label" for="seg-c-nombres">Nombres</label><input id="seg-c-nombres" class="form-control form-control-solid" name="nombres" maxlength="150"/></div>
-                            <div class="col-md-6"><label class="form-label" for="seg-c-apellidos">Apellidos</label><input id="seg-c-apellidos" class="form-control form-control-solid" name="apellidos" maxlength="150"/></div>
-                            <div class="col-12"><label class="form-label required" for="seg-c-clave">Clave temporal</label><input id="seg-c-clave" class="form-control form-control-solid" name="clave" type="password" autocomplete="new-password" minlength="12" maxlength="128" required/><div class="form-text">Entre 12 y 128 caracteres.</div></div>
+                            <div class="col-md-6"><label class="form-label" for="seg-c-nombres">Nombres</label><input id="seg-c-nombres" class="form-control form-control-solid" name="nombres" maxlength="150" required/></div>
+                            <div class="col-md-6"><label class="form-label" for="seg-c-apellidos">Apellidos</label><input id="seg-c-apellidos" class="form-control form-control-solid" name="apellidos" maxlength="150" required/></div>
+                            <div class="col-md-6"><label class="form-label required" for="seg-c-clave">Contraseña inicial</label><input id="seg-c-clave" class="form-control form-control-solid" name="clave" type="password" autocomplete="new-password" minlength="12" maxlength="128" required/><div class="form-text">Entre 12 y 128 caracteres.</div></div>
+                            <div class="col-md-6"><label class="form-label required" for="seg-c-clave-confirmacion">Confirmar contraseña</label><input id="seg-c-clave-confirmacion" class="form-control form-control-solid" name="confirmarClave" type="password" autocomplete="new-password" minlength="12" maxlength="128" required/></div>
+                            <div class="col-12"><fieldset class="border rounded p-4"><legend class="fs-6 fw-bold float-none w-auto px-2">Activación y contraseña inicial</legend>
+                                <div class="alert alert-light-warning py-3 fs-7">El cambio obligatorio en el primer acceso aún no ha sido comprobado. Elige explícitamente cómo se creará la cuenta.</div>
+                                <div class="form-check mb-3"><input id="seg-c-pendiente" class="form-check-input" type="radio" name="modoClave" value="PENDIENTE" required/><label for="seg-c-pendiente" class="form-check-label">Crear inactivo, con cambio de contraseña pendiente. Activar solo después de comprobar el flujo de renovación.</label></div>
+                                <div class="form-check"><input id="seg-c-definitiva" class="form-check-input" type="radio" name="modoClave" value="DEFINITIVA" required/><label for="seg-c-definitiva" class="form-check-label">Crear activo con contraseña inicial definitiva (sin cambio obligatorio inicial). Solo si la política interna lo permite.</label></div>
+                            </fieldset></div>
+                            <div class="col-12"><div class="d-flex justify-content-between align-items-center mb-3"><h4 class="fs-6 mb-0">Roles del usuario <span class="text-danger">*</span></h4><span class="badge badge-light-primary"><span class="seg-count">0</span> seleccionados</span></div>
+                                <div class="seg-role-group border rounded p-3" data-role-page="1">
+                                    <div class="row g-3 mb-3"><div class="col-md-7"><label for="seg-c-rol-buscar" class="form-label">Buscar rol</label><input id="seg-c-rol-buscar" class="form-control form-control-solid seg-role-search" placeholder="Nombre o código" autocomplete="off"/></div><div class="col-md-5"><label for="seg-c-rol-filtro" class="form-label">Mostrar roles</label><select id="seg-c-rol-filtro" class="form-select form-select-solid seg-role-filter"><option value="all">Todos</option><option value="selected">Seleccionados</option><option value="unselected">No seleccionados</option></select></div></div>
+                                    <div class="row g-3">
+                                    @foreach(var opt in Model.RolesCreacion){
+                                        <div class="col-md-6 seg-option" data-search="@(V(opt,"Nombre")+" "+V(opt,"Codigo"))"><label class="d-flex align-items-start gap-3 border rounded p-3 h-100 seg-choice"><input class="form-check-input mt-1" type="checkbox" name="ids" value="@V(opt,"IdRol")" data-admin-role="@(string.Equals(V(opt,"Codigo"),"ADMIN_ERP",StringComparison.OrdinalIgnoreCase)?"true":"false")"/><span><span class="fw-semibold d-block">@V(opt,"Nombre")</span><span class="text-muted fs-7 d-block">@V(opt,"Codigo")</span>@if(string.Equals(V(opt,"Codigo"),"ADMIN_ERP",StringComparison.OrdinalIgnoreCase)){<span class="badge badge-light-warning mt-1">Administrador protegido</span>}</span></label></div>
+                                    }
+                                    </div><div class="seg-role-empty text-muted text-center py-5 d-none" role="status">No se encontraron roles.</div>
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4 pt-3 border-top"><div class="d-flex align-items-center gap-2"><label for="seg-c-rol-tamano" class="text-muted fs-7">Mostrar</label><select id="seg-c-rol-tamano" class="form-select form-select-sm form-select-solid w-auto seg-role-size"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></div><span class="seg-role-range text-muted fs-7" aria-live="polite"></span><nav aria-label="Paginación de roles de alta"><div class="d-flex align-items-center gap-2"><button type="button" class="btn btn-sm btn-light seg-role-prev" aria-label="Anterior">‹</button><span class="seg-role-page text-muted fs-7"></span><button type="button" class="btn btn-sm btn-light seg-role-next" aria-label="Siguiente">›</button></div></nav></div>
+                                </div><div class="form-text">Selecciona al menos un rol activo.</div>
+                                @if(Model.RolesCreacion.Any(r=>string.Equals(V(r,"Codigo"),"ADMIN_ERP",StringComparison.OrdinalIgnoreCase))){
+                                    <div id="seg-c-admin-aviso" class="alert alert-warning d-none mt-3 mb-0">
+                                        <div class="fw-semibold mb-2">Asignación de Administrador ERP</div>
+                                        <p class="mb-2">Este rol concede todos los permisos asignados a ADMIN_ERP. La nueva cuenta quedará protegida. Solo se permite el alta activa con contraseña inicial definitiva, si la política interna lo permite. No se puede activar, editar, desactivar, desbloquear, restablecer ni retirar ADMIN_ERP desde el mantenedor actual.</p>
+                                        <label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="confirmarAdmin" value="true" disabled/><span class="form-check-label">Confirmo que autorizo el acceso administrativo de esta nueva cuenta.</span></label>
+                                    </div>
+                                }
+                            </div>
                         }else if(permisos){
                             <div class="col-md-7"><label class="form-label required" for="seg-c-permiso-codigo">Código</label><input id="seg-c-permiso-codigo" class="form-control form-control-solid" name="codigo" maxlength="150" pattern="[A-Z0-9_]+(\.[A-Z0-9_]+)*" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Ej. OPERACIONES.REQUERIMIENTOS.VER" aria-describedby="seg-c-permiso-ayuda" required/><div id="seg-c-permiso-ayuda" class="form-text">Código único, en mayúsculas y sin espacios. Puedes usar números, puntos y guion bajo (_).</div></div>
                             <div class="col-md-5"><label class="form-label required" for="seg-c-permiso-modulo">Módulo</label><input id="seg-c-permiso-modulo" class="form-control form-control-solid" name="modulo" maxlength="80" placeholder="Ej. Operaciones" required/></div>
@@ -401,9 +426,23 @@
         actualizarConteoAsignaciones(modal);
         actualizarEstadoPermisos(modal);
     });
+    function actualizarConfirmacionAdmin(form){
+        if(!form)return;
+        const aviso=form.querySelector('#seg-c-admin-aviso');if(!aviso)return;
+        const seleccionado=!!form.querySelector('input[name=ids][data-admin-role=true]:checked');
+        const check=aviso.querySelector('input[name=confirmarAdmin]');
+        aviso.classList.toggle('d-none',!seleccionado);check.disabled=!seleccionado;check.required=seleccionado;
+        if(!seleccionado)check.checked=false;
+    }
     document.addEventListener('change',e=>{
         if(e.target.matches('#seg-root #seg-tamano')){e.target.form.requestSubmit();return;}
-        if(!e.target.matches('#seg-root input[name=ids]'))return;const modal=e.target.closest('.modal');actualizarConteoAsignaciones(modal);actualizarRoles(e.target.closest('.seg-role-group'));actualizarEstadoPermisos(modal);
+        if(!e.target.matches('#seg-root input[name=ids]'))return;const modal=e.target.closest('.modal');actualizarConteoAsignaciones(modal);actualizarRoles(e.target.closest('.seg-role-group'));actualizarEstadoPermisos(modal);actualizarConfirmacionAdmin(e.target.form);
+    });
+    // V12: preparar el catálogo únicamente al abrir el alta de usuarios.
+    document.addEventListener('show.bs.modal',e=>{
+        if(e.target.matches('#seg-root #seg-crear')&&e.target.querySelector('#seg-c-clave-confirmacion')){
+            actualizarRoles(e.target.querySelector('.seg-role-group'),true);actualizarConteoAsignaciones(e.target);actualizarConfirmacionAdmin(e.target.querySelector('form'));
+        }
     });
     document.addEventListener('hide.bs.modal',e=>{if(e.target.matches('#seg-root .seg-modal')&&busy&&e.target.dataset.saving==='1')e.preventDefault();});
     document.addEventListener('hidden.bs.modal',e=>{if(!e.target.matches('#seg-root .seg-modal'))return;e.target.querySelectorAll('input[type=password]').forEach(x=>x.value='');if(e.target.id==='seg-detalle')limpiarUrlDetalle();});
@@ -415,7 +454,17 @@
         const f=e.target;if(!f.matches('#seg-root form.seg-write'))return;e.preventDefault();if(busy)return;busy=true;
         const modal=f.closest('.modal');const btn=f.querySelector('button[type=submit]');let guardado=false;
         try{
-            if(!await confirmar(f.dataset.confirm||'¿Confirmas esta operación?',modal))return;
+            if(f.querySelector('#seg-c-clave-confirmacion')){
+                if(f.elements.namedItem('clave').value!==f.elements.namedItem('confirmarClave').value){aviso('Las contraseñas no coinciden.',false,f);return;}
+                const cantidad=f.querySelectorAll('input[name=ids]:checked').length;
+                if(cantidad<1||cantidad>200){aviso('Selecciona entre 1 y 200 roles.',false,f);return;}
+                if(f.querySelector('input[name=ids][data-admin-role=true]:checked')){
+                    if(f.elements.namedItem('modoClave').value!=='DEFINITIVA'){aviso('Para Administrador ERP elige cuenta activa con clave inicial definitiva, si la política lo permite.',false,f);return;}
+                    if(!f.querySelector('input[name=confirmarAdmin]:checked')){aviso('Confirma la autorización administrativa.',false,f);return;}
+                }
+            }
+            const altaAdmin=!!f.querySelector('input[name=ids][data-admin-role=true]:checked');
+            if(!await confirmar(altaAdmin?'¿Crear una nueva cuenta con el rol Administrador ERP y sus permisos?':(f.dataset.confirm||'¿Confirmas esta operación?'),modal))return;
             if(!f.isConnected)return;
             const codigoRol=f.querySelector('#seg-c-codigo');if(codigoRol)actualizarCodigoRol(codigoRol);
             const codigoPermiso=f.querySelector('#seg-c-permiso-codigo');if(codigoPermiso)actualizarCodigoPermiso(codigoPermiso);

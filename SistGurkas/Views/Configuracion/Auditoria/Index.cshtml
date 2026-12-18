@@ -1,3 +1,138 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using System.Globalization
+@using System.Text.Json
 @model SistGurkas.Models.Configuracion.SeguridadViewModel
-@{ ViewData["Title"] = Model.Seccion; }
-<partial name="~/Views/Configuracion/_Seguridad.cshtml" model="Model" />
+@{
+    ViewData["Title"] = "Auditoría";
+    string V(Dictionary<string,object?> r,string k)=>r.TryGetValue(k,out var v)?Convert.ToString(v,CultureInfo.InvariantCulture)??"":"";
+    string T(Dictionary<string,object?> r,string k,string ausencia="No registrado")=>string.IsNullOrWhiteSpace(V(r,k))?ausencia:V(r,k);
+    string F(Dictionary<string,object?> r,string k)=>r.TryGetValue(k,out var v)&&v is DateTime d?d.ToString("dd/MM/yyyy HH:mm:ss",CultureInfo.InvariantCulture):"No registrada";
+    bool TienePeru(Dictionary<string,object?> r)=>r.TryGetValue("FechaPeru",out var v)&&v is DateTime;
+    var eventos=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
+        ["BOOTSTRAP_ADMIN"]="Creación del administrador inicial",["PERMISO_CREAR"]="Creación de permiso",
+        ["PERMISOS_ROL_REEMPLAZAR"]="Actualización de permisos del rol",["ROLES_REEMPLAZAR"]="Actualización de roles del usuario",
+        ["LOGIN_EXITOSO"]="Inicio de sesión confirmado",["LOGIN_VALIDADO"]="Credenciales validadas",
+        ["LOGIN_FALLIDO"]="Inicio de sesión rechazado",["LOGIN_INTENTO_FALLIDO"]="Intento de inicio fallido",
+        ["LOGOUT"]="Cierre de sesión",["DESBLOQUEAR"]="Desbloqueo de cuenta",["EDITAR"]="Edición de usuario",
+        ["ACTIVAR"]="Activación de cuenta",["DESACTIVAR"]="Desactivación de cuenta",["CAMBIO_CLAVE"]="Cambio de contraseña"
+    };
+    string Evento(string codigo)=>eventos.TryGetValue(codigo,out var n)?n:(string.IsNullOrWhiteSpace(codigo)?"Evento no identificado":codigo);
+    string Color(string codigo)=>codigo=="LOGIN_EXITOSO"?"badge-light-success":codigo=="LOGIN_FALLIDO"||codigo=="LOGIN_INTENTO_FALLIDO"?"badge-light-danger":codigo=="LOGIN_VALIDADO"?"badge-light-info":"badge-light-primary";
+    string Ubicacion(Dictionary<string,object?> r) { var partes=new[]{V(r,"Ciudad"),V(r,"Departamento"),V(r,"Pais")}.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase); var s=string.Join(", ",partes); return s.Length==0?"No registrada":s; }
+    string Detalle(Dictionary<string,object?> r) {
+        var d=V(r,"Detalle");
+        if(d.StartsWith("Permisos actualizados para IdRol=",StringComparison.Ordinal)) return "Rol no identificado en el catálogo actual. Referencia histórica: "+d.Substring("Permisos actualizados para ".Length);
+        return string.IsNullOrWhiteSpace(d)?"Sin detalle registrado":d;
+    }
+    List<string>? Cambios(Dictionary<string,object?> r,string k) {
+        var json=V(r,k); if(string.IsNullOrWhiteSpace(json))return null;
+        try { using var doc=JsonDocument.Parse(json); if(doc.RootElement.ValueKind!=JsonValueKind.Array)return null;
+            var lista=new List<string>(); foreach(var e in doc.RootElement.EnumerateArray()) {
+                if(e.ValueKind!=JsonValueKind.Object)continue;
+                string codigo=e.TryGetProperty("Codigo",out var c)&&c.ValueKind==JsonValueKind.String?c.GetString()??"":"";
+                string nombre=e.TryGetProperty("Nombre",out var n)&&n.ValueKind==JsonValueKind.String?n.GetString()??"":"";
+                if(nombre.Length>0||codigo.Length>0)lista.Add(nombre.Length>0&&codigo.Length>0?nombre+" ("+codigo+")":nombre+codigo);
+            } return lista;
+        } catch(JsonException) {return null;}
+    }
+    var ruta=Url.Content("~/Configuracion/Auditoria");
+    string E(string s)=>Uri.EscapeDataString(s??"");
+    string UrlPagina(long p)=>ruta+"?pagina="+p+"&tamano="+Model.Tamano+"&filtro="+E(Model.Filtro)+"&usuario="+E(Model.AuditoriaUsuario)+"&responsable="+E(Model.AuditoriaResponsable)+"&ip="+E(Model.AuditoriaIP)+"&desde="+E(Model.AuditoriaDesde)+"&hasta="+E(Model.AuditoriaHasta);
+    var paginas=Math.Min(int.MaxValue,Math.Max(1L,Model.AuditoriaTotal/Model.Tamano+(Model.AuditoriaTotal%Model.Tamano==0?0:1)));
+    long primero=Model.Filas.Count==0?0:((long)Model.Pagina-1)*Model.Tamano+1;
+    long ultimo=primero==0?0:primero+Model.Filas.Count-1;
+    var filtrado=new[]{Model.Filtro,Model.AuditoriaUsuario,Model.AuditoriaResponsable,Model.AuditoriaIP,Model.AuditoriaDesde,Model.AuditoriaHasta}.Any(x=>!string.IsNullOrWhiteSpace(x));
+    var metricas=new[]{
+        (Titulo:"Eventos de la consulta",Numero:Model.AuditoriaTotal,Color:"primary",Nota:"Total según filtros"),
+        (Titulo:"Sesiones confirmadas",Numero:(long)Model.Filas.Count(x=>V(x,"Evento")=="LOGIN_EXITOSO"),Color:"success",Nota:"En esta página"),
+        (Titulo:"Eventos de intento fallido",Numero:(long)Model.Filas.Count(x=>V(x,"Evento")=="LOGIN_FALLIDO"||V(x,"Evento")=="LOGIN_INTENTO_FALLIDO"),Color:"danger",Nota:"En esta página; pueden corresponder al mismo intento"),
+        (Titulo:"Eventos con IP",Numero:(long)Model.Filas.Count(x=>!string.IsNullOrWhiteSpace(V(x,"IP"))),Color:"info",Nota:"En esta página")
+    };
+}
+<style>
+    #audit-v11 .audit-wrap {overflow-wrap:anywhere;min-width:140px;}
+    #audit-v11 th {white-space:nowrap;}
+    #audit-v11 td {vertical-align:middle;}
+    #audit-v11 .audit-detail {max-width:340px;white-space:pre-wrap;overflow-wrap:anywhere;}
+    #audit-v11 .modal-body {overflow-wrap:anywhere;}
+    #audit-v11 .audit-modal-text {white-space:pre-wrap;overflow-wrap:anywhere;}
+</style>
+<div id="audit-v11" class="d-flex flex-column gap-5">
+    <div class="row g-4">
+        @foreach(var m in metricas) {
+            <div class="col-12 col-sm-6 col-xl-3"><div class="card h-100 border border-gray-200"><div class="card-body p-5"><span class="text-muted fw-semibold fs-7">@m.Titulo</span><div class="fs-2hx fw-bold text-@(m.Color) mt-2">@m.Numero.ToString("N0")</div><div class="text-muted fs-8 mt-1">@m.Nota</div></div></div></div>
+        }
+    </div>
+    <div class="card">
+        <div class="card-header border-0 pt-5 pb-2 flex-wrap gap-3">
+            <div class="card-title flex-column align-items-start m-0"><h2 class="fw-bold mb-1">Auditoría de seguridad</h2><span class="text-muted fs-7">Seguimiento de accesos y operaciones administrativas</span></div>
+            <div class="card-toolbar m-0 gap-2"><a class="btn btn-sm btn-light" href="@UrlPagina(Model.Pagina)">Actualizar</a><button type="button" class="btn btn-sm btn-light-primary" data-bs-toggle="collapse" data-bs-target="#audit-filtros" aria-controls="audit-filtros" aria-expanded="@(filtrado?"true":"false")"><i class="ki-duotone ki-filter fs-3"><span class="path1"></span><span class="path2"></span></i>Filtros</button></div>
+        </div>
+        <div class="card-body pt-4">
+            <div class="text-muted fs-7 mb-4">Las fechas con referencia UTC se muestran en hora de Perú. Los registros sin UTC conservan su hora original del servidor. Ubicación por IP aproximada, cuando esté registrada.</div>
+            @if(!string.IsNullOrEmpty(Model.AuditoriaAviso)){<div class="alert alert-warning" role="alert">@Model.AuditoriaAviso</div>}
+            <form id="audit-filtros" class="collapse @(filtrado?"show":"") mb-5" action="@ruta" method="get">
+                <div class="border rounded bg-light p-4"><input type="hidden" name="tamano" value="@Model.Tamano"/><div class="row g-3">
+                    <div class="col-md-6 col-xl-4"><label for="audit-evento" class="form-label">Evento</label><select id="audit-evento" name="filtro" class="form-select form-select-solid"><option value="">Todos los eventos</option>@foreach(var ev in eventos){<option value="@ev.Key" selected="@(string.Equals(Model.Filtro,ev.Key,StringComparison.OrdinalIgnoreCase))">@ev.Value</option>}@if(!string.IsNullOrWhiteSpace(Model.Filtro)&&!eventos.ContainsKey(Model.Filtro)){<option value="@Model.Filtro" selected>@Model.Filtro</option>}</select></div>
+                    <div class="col-md-6 col-xl-4"><label for="audit-usuario" class="form-label">Usuario afectado</label><input id="audit-usuario" name="usuario" class="form-control form-control-solid" value="@Model.AuditoriaUsuario" maxlength="80" placeholder="Nombre de cuenta exacto"/></div>
+                    <div class="col-md-6 col-xl-4"><label for="audit-responsable" class="form-label">Responsable</label><input id="audit-responsable" name="responsable" class="form-control form-control-solid" value="@Model.AuditoriaResponsable" maxlength="80" placeholder="Nombre de cuenta exacto"/></div>
+                    <div class="col-md-6 col-xl-4"><label for="audit-ip" class="form-label">Dirección IP</label><input id="audit-ip" name="ip" class="form-control form-control-solid" value="@Model.AuditoriaIP" maxlength="45" placeholder="IPv4 o IPv6 exacta"/></div>
+                    <div class="col-md-6 col-xl-4"><label for="audit-desde" class="form-label">Desde (hora almacenada)</label><input id="audit-desde" name="desde" type="date" class="form-control form-control-solid" value="@Model.AuditoriaDesde"/></div>
+                    <div class="col-md-6 col-xl-4"><label for="audit-hasta" class="form-label">Hasta (hora almacenada)</label><input id="audit-hasta" name="hasta" type="date" class="form-control form-control-solid" value="@Model.AuditoriaHasta"/></div>
+                </div><div class="d-flex flex-wrap gap-2 mt-4"><button class="btn btn-primary" type="submit">Aplicar filtros</button><a class="btn btn-light" href="@(ruta+"?tamano="+Model.Tamano)">Limpiar</a></div></div>
+            </form>
+            <div class="table-responsive"><table class="table table-row-bordered table-row-gray-300 align-middle gs-3 gy-4 mb-0"><thead><tr class="fw-bold fs-7 text-gray-600 text-uppercase bg-light"><th>Fecha y hora</th><th>Usuario afectado</th><th>Responsable</th><th>Evento</th><th>Detalle</th><th>IP / Ubicación</th><th class="text-end">Acciones</th></tr></thead><tbody>
+                @foreach(var r in Model.Filas) {
+                    var id=V(r,"IdAuditoria"); var modal="audit-evento-"+id; var codigo=V(r,"Evento"); var detalle=Detalle(r); var ag=Cambios(r,"AgregadosJson"); var ret=Cambios(r,"RetiradosJson");
+                    <tr>
+                        <td class="text-nowrap fs-7"><div class="fw-semibold">@F(r,TienePeru(r)?"FechaPeru":"Fecha")</div><span class="text-muted fs-8">@(TienePeru(r)?"Perú (UTC-5)":"Hora del servidor")</span></td>
+                        <td class="audit-wrap">@T(r,"Usuario","No identificado")</td><td class="audit-wrap">@T(r,"ActorUsuario","No registrado")</td>
+                        <td class="audit-wrap"><span class="badge @Color(codigo) text-wrap">@Evento(codigo)</span><div class="text-muted fs-8 mt-1">@codigo</div></td>
+                        <td class="audit-wrap"><div class="audit-detail">@detalle</div>@if(ag!=null&&ret!=null){<div class="d-flex flex-wrap gap-2 mt-2"><span class="badge badge-light-success">+@ag.Count</span><span class="badge badge-light-danger">−@ret.Count</span></div>}</td>
+                        <td class="audit-wrap fs-7"><div class="fw-semibold">@T(r,"IP")</div><div class="text-muted">@Ubicacion(r)</div></td>
+                        <td class="text-end"><button type="button" class="btn btn-sm btn-light-primary text-nowrap" data-bs-toggle="modal" data-bs-target="@("#"+modal)">Ver detalle</button></td>
+                    </tr>
+                }
+                @if(Model.Filas.Count==0){<tr><td colspan="7" class="text-center text-muted py-10">No se encontraron registros.</td></tr>}
+            </tbody></table></div>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-5 border-top">
+                <form method="get" action="@ruta" class="d-flex align-items-center gap-2">
+                    <input type="hidden" name="filtro" value="@Model.Filtro"/><input type="hidden" name="usuario" value="@Model.AuditoriaUsuario"/><input type="hidden" name="responsable" value="@Model.AuditoriaResponsable"/><input type="hidden" name="ip" value="@Model.AuditoriaIP"/><input type="hidden" name="desde" value="@Model.AuditoriaDesde"/><input type="hidden" name="hasta" value="@Model.AuditoriaHasta"/>
+                    <label for="audit-tamano" class="text-muted fs-7 text-nowrap">Mostrar</label><select id="audit-tamano" name="tamano" class="form-select form-select-sm form-select-solid w-auto">@foreach(var n in new[]{10,25,50,100}){<option value="@n" selected="@(n==Model.Tamano)">@n</option>}</select><button type="submit" class="btn btn-sm btn-light">Ir</button>
+                </form>
+                <span class="text-muted fs-7">Mostrando @primero a @ultimo de @Model.AuditoriaTotal registros</span>
+                <nav aria-label="Paginación de auditoría"><ul class="pagination pagination-sm mb-0 flex-wrap">
+                    <li class="page-item @(Model.Pagina<=1?"disabled":"")">@if(Model.Pagina>1){<a class="page-link" href="@UrlPagina(Model.Pagina-1)" aria-label="Anterior">‹</a>}else{<span class="page-link">‹</span>}</li>
+                    @if(Model.Pagina>3){<li class="page-item"><a class="page-link" href="@UrlPagina(1)">1</a></li>if(Model.Pagina>4){<li class="page-item disabled"><span class="page-link">…</span></li>}}
+                    @for(long n=Math.Max(1L,(long)Model.Pagina-2);n<=Math.Min(paginas,(long)Model.Pagina+2);n++){<li class="page-item @(n==Model.Pagina?"active":"")">@if(n==Model.Pagina){<span class="page-link" aria-current="page">@n</span>}else{<a class="page-link" href="@UrlPagina(n)">@n</a>}</li>}
+                    @if((long)Model.Pagina+2<paginas){if((long)Model.Pagina+3<paginas){<li class="page-item disabled"><span class="page-link">…</span></li>}<li class="page-item"><a class="page-link" href="@UrlPagina(paginas)">@paginas</a></li>}
+                    <li class="page-item @(Model.Pagina>=paginas?"disabled":"")">@if(Model.Pagina<paginas){<a class="page-link" href="@UrlPagina((long)Model.Pagina+1)" aria-label="Siguiente">›</a>}else{<span class="page-link">›</span>}</li>
+                </ul></nav>
+            </div>
+        </div>
+    </div>
+    @foreach(var r in Model.Filas) {
+        var id=V(r,"IdAuditoria"); var modal="audit-evento-"+id; var codigo=V(r,"Evento"); var ag=Cambios(r,"AgregadosJson"); var ret=Cambios(r,"RetiradosJson");
+        <div class="modal fade" id="@modal" tabindex="-1" aria-labelledby="@(modal+"-titulo")" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+            <div class="modal-header"><div><h3 class="modal-title" id="@(modal+"-titulo")">@Evento(codigo)</h3><span class="text-muted fs-7">Registro #@id · @codigo</span></div><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+            <div class="modal-body p-6"><div class="row g-4">
+                <div class="col-md-6"><div class="text-muted fs-7">Fecha y hora</div><div class="fw-semibold">@F(r,TienePeru(r)?"FechaPeru":"Fecha")</div><span class="text-muted fs-8">@(TienePeru(r)?"Perú (UTC-5)":"Hora original del servidor")</span></div>
+                <div class="col-md-6"><div class="text-muted fs-7">Usuario afectado</div><div class="fw-semibold">@T(r,"Usuario","No identificado")</div></div>
+                <div class="col-md-6"><div class="text-muted fs-7">Responsable</div><div class="fw-semibold">@T(r,"ActorUsuario","No registrado")</div></div>
+                <div class="col-md-6"><div class="text-muted fs-7">Dirección IP</div><div class="fw-semibold">@T(r,"IP")</div></div>
+                <div class="col-md-6"><div class="text-muted fs-7">Ubicación aproximada</div><div class="fw-semibold">@Ubicacion(r)</div></div>
+                <div class="col-md-6"><div class="text-muted fs-7">Navegador</div><div class="fw-semibold">@T(r,"Navegador")</div></div>
+                <div class="col-md-6"><div class="text-muted fs-7">Sistema operativo</div><div class="fw-semibold">@T(r,"SistemaOperativo")</div></div>
+                <div class="col-md-6"><div class="text-muted fs-7">Dispositivo</div><div class="fw-semibold">@T(r,"Dispositivo")</div></div>
+                <div class="col-12"><div class="separator my-2"></div><h5 class="mt-3">Detalle de la operación</h5><div class="audit-modal-text bg-light rounded p-4">@Detalle(r)</div></div>
+                @if(codigo=="PERMISOS_ROL_REEMPLAZAR"||codigo=="ROLES_REEMPLAZAR") {
+                    <div class="col-12"><h5 class="text-success">Agregados @(ag==null?"":"("+ag.Count+")")</h5>@if(ag==null){<span class="text-muted">No registrados en este evento.</span>}else if(ag.Count==0){<span class="text-muted">Sin cambios.</span>}else{<ul class="mb-0">@foreach(var x in ag){<li>@x</li>}</ul>}</div>
+                    <div class="col-12"><h5 class="text-danger">Retirados @(ret==null?"":"("+ret.Count+")")</h5>@if(ret==null){<span class="text-muted">No registrados en este evento.</span>}else if(ret.Count==0){<span class="text-muted">Sin cambios.</span>}else{<ul class="mb-0">@foreach(var x in ret){<li>@x</li>}</ul>}</div>
+                }
+                @if(codigo=="LOGIN_VALIDADO"){<div class="col-12"><div class="alert alert-light-info mb-0">La validación de credenciales no demuestra que se haya emitido una sesión.</div></div>}
+            </div></div><div class="modal-footer"><button class="btn btn-light" type="button" data-bs-dismiss="modal">Cerrar</button></div>
+        </div></div></div>
+    }
+</div>
