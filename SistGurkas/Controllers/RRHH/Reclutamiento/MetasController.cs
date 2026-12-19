@@ -1,5 +1,7 @@
 using System;
 using System.Data;
+using System.Security.Claims;
+using SistGurkas.Services.Seguridad;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -24,7 +26,11 @@ namespace SistGurkas.Controllers.RRHH.Reclutamiento
   private static SqlCommand Cmd(SqlConnection c,SqlTransaction t,string sql,params (string,object)[] args){var cmd=new SqlCommand(sql,c,t);foreach(var a in args){var v=a.Item2;var p=cmd.Parameters.Add(a.Item1,v is int?SqlDbType.Int:v is bool?SqlDbType.Bit:v is DateTime?SqlDbType.Date:v is byte[]?SqlDbType.Binary:SqlDbType.NVarChar);if(v is byte[])p.Size=8;else if(p.SqlDbType==SqlDbType.NVarChar)p.Size=4000;p.Value=v??DBNull.Value;}return cmd;}
   private static async Task<int> Exec(SqlConnection c,SqlTransaction t,string sql,params (string,object)[] args){using var q=Cmd(c,t,sql,args);return await q.ExecuteNonQueryAsync();}
   private static async Task<object> Scalar(SqlConnection c,SqlTransaction t,string sql,params (string,object)[] args){using var q=Cmd(c,t,sql,args);return await q.ExecuteScalarAsync();}
-  private async Task<int?> Admin(SqlConnection c,SqlTransaction t=null){var n=User.Identity?.Name;if(string.IsNullOrWhiteSpace(n)||n.Length>80)return null;var lista=config.GetSection("MetasLlamadas:Administradores").GetChildren().Select(x=>x.Value).Where(x=>!string.IsNullOrWhiteSpace(x)).ToArray();if(lista.Length==0?!env.IsDevelopment():!lista.Contains(n,StringComparer.OrdinalIgnoreCase))return null;using var q=Cmd(c,t,"SELECT TOP(2) IdUsuario FROM dbo.T_USUARIO WHERE Usuario=@n AND Estado=1 AND Bloqueado=0",("@n",n));using var r=await q.ExecuteReaderAsync();if(!await r.ReadAsync())return null;int id=r.GetInt32(0);return await r.ReadAsync()?(int?)null:id;}
+  // V6: autorización por permisos vigentes, no por lista de usuarios de appsettings ni entorno de desarrollo.
+  private async Task<int?> Admin(SqlConnection c,SqlTransaction t,params string[] requeridos){
+   var permisos=await PermisosService.LeerAsync(c,t,User,HttpContext.RequestAborted);
+   return permisos.Contains("RRHH.METAS.VER")&&requeridos.All(permisos.Contains)&&int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:(int?)null;
+  }
   private static int? N(SqlDataReader r,int i)=>r.IsDBNull(i)?(int?)null:r.GetInt32(i);
   private static string S(SqlDataReader r,int i)=>r.IsDBNull(i)?"":r.GetString(i);
   private static string Dia(int? l,int? c,bool a,DateTime f)=>$"Llamadas: {l}; Citados: {c}; {(a?"Activa":"Inactiva")}; Desde: {f:dd/MM/yyyy}";
@@ -36,7 +42,7 @@ namespace SistGurkas.Controllers.RRHH.Reclutamiento
   [HttpGet] public async Task<IActionResult> Index(int? idUsuario,string seccion="H",int pagina=1,int tamano=10){
    if(seccion!="E"&&seccion!="B")seccion="H";if(!new[]{10,25,50,100}.Contains(tamano))tamano=10;
    var vm=new MetasViewModel{IdUsuario=idUsuario,Seccion=seccion,Tamano=tamano,Hoy=Hoy()};
-   try{using var c=Conexion();await c.OpenAsync();if(!(await Admin(c)).HasValue)return Forbid();
+   try{using var c=Conexion();await c.OpenAsync();if(!(await Admin(c,null,seccion=="B"?"RRHH.METAS.VER_BITACORA":seccion=="E"?"RRHH.METAS.EXCEPCIONES":"RRHH.METAS.VER")).HasValue)return StatusCode(403);
     using(var q=Cmd(c,null,"SELECT IdUsuario,Usuario,Estado FROM dbo.T_USUARIO ORDER BY Usuario,IdUsuario"))using(var r=await q.ExecuteReaderAsync())while(await r.ReadAsync())vm.Usuarios.Add(new MetaUsuarioItem{IdUsuario=r.GetInt32(0),Usuario=r.GetString(1),Estado=r.GetBoolean(2)});
     string tabla=seccion=="H"?"dbo.MetasLlamadas":seccion=="E"?"dbo.MetasLlamadasExcepcion":"dbo.MetasLlamadasBitacora";
     string filtro=" FROM "+tabla+" m JOIN dbo.T_USUARIO u ON u.IdUsuario=m.IdUsuario WHERE (@id=0 OR m.IdUsuario=@id)";
@@ -60,17 +66,17 @@ namespace SistGurkas.Controllers.RRHH.Reclutamiento
   private static async Task<bool> UsuarioActivo(SqlConnection c,SqlTransaction t,int id)=>await Scalar(c,t,"SELECT IdUsuario FROM dbo.T_USUARIO WHERE IdUsuario=@id AND Estado=1",("@id",id))!=null;
   private static async Task<MetaFila> Bloquear(SqlConnection c,SqlTransaction t,int id){using var q=Cmd(c,t,"SELECT MetaLlamadasDia,MetaCitadosDia,MetaCitadosMes,ActivoDia,ActivoMes,VigenciaDia,VigenciaMes,VersionFila FROM dbo.MetasLlamadas WITH(UPDLOCK,HOLDLOCK) WHERE IdUsuario=@id",("@id",id));using var r=await q.ExecuteReaderAsync();return await r.ReadAsync()?new MetaFila{Llamadas=N(r,0),Citados=N(r,1),Mensual=N(r,2),ActivoDia=r.GetBoolean(3),ActivoMes=r.GetBoolean(4),Inicio=r.GetDateTime(5),Fin=r.GetDateTime(6),Version=Convert.ToBase64String((byte[])r[7])}:null;}
   [HttpPost,ValidateAntiForgeryToken] public async Task<IActionResult> Guardar(MetaGuardarInput x){
-   if(!ModelState.IsValid||string.IsNullOrWhiteSpace(x.Motivo))return Error("H",x.IdUsuario,"Revisa los campos y el motivo.");var hoy=Hoy();var mes=Mes(hoy);DateTime f=hoy;
+   if(!ModelState.IsValid||(x.Tipo!="H"&&x.Tipo!="D"&&x.Tipo!="M")||string.IsNullOrWhiteSpace(x.Motivo))return Error("H",x.IdUsuario,"Revisa los campos y el motivo.");var hoy=Hoy();var mes=Mes(hoy);DateTime f=hoy;
    if(x.Tipo!="H"&&(!Fecha(x.Inicio,out f)||f<(x.Tipo=="D"?hoy:mes)||(x.Tipo=="M"&&f.Day!=1)))return Error("H",x.IdUsuario,"Vigencia inválida; no se admiten cambios retroactivos de periodos cerrados.");
    if((x.Tipo=="H"||x.Tipo=="D")&&(!x.Llamadas.HasValue||!x.Citados.HasValue)||(x.Tipo=="H"||x.Tipo=="M")&&!x.Mensual.HasValue)return Error("H",x.IdUsuario,"Completa los objetivos.");
-   try{using var c=Conexion();await c.OpenAsync();using var t=c.BeginTransaction(IsolationLevel.Serializable);var admin=await Admin(c,t);if(!admin.HasValue)return Forbid();if(!await UsuarioActivo(c,t,x.IdUsuario))return Error("H",x.IdUsuario,"Usuario inactivo o inexistente.");var b=await Bloquear(c,t,x.IdUsuario);
+   try{using var c=Conexion();await c.OpenAsync();using var t=c.BeginTransaction(IsolationLevel.Serializable);var admin=await Admin(c,t,x.Tipo=="H"?"RRHH.METAS.CREAR":"RRHH.METAS.EDITAR");if(!admin.HasValue)return StatusCode(403);if(!await UsuarioActivo(c,t,x.IdUsuario))return Error("H",x.IdUsuario,"Usuario inactivo o inexistente.");var b=await Bloquear(c,t,x.IdUsuario);
     if(x.Tipo=="H"){
      if(b!=null)return Error("H",x.IdUsuario,"Ya existe configuración. Utiliza Editar.");
      await Exec(c,t,"INSERT dbo.MetasLlamadas(IdUsuario,MetaLlamadasDia,MetaCitadosDia,MetaCitadosMes,ActivoDia,ActivoMes,VigenciaDia,VigenciaMes) VALUES(@id,@l,@d,@m,1,1,@h,@mes)",("@id",x.IdUsuario),("@l",x.Llamadas.Value),("@d",x.Citados.Value),("@m",x.Mensual.Value),("@h",hoy),("@mes",mes));
      await Bitacora(c,t,x.IdUsuario,admin.Value,User.Identity.Name,"Asignación",x.Motivo.Trim(),null,Dia(x.Llamadas,x.Citados,true,hoy)+" | "+Mensual(x.Mensual,true,mes),hoy,mes,x.Llamadas,x.Citados,x.Mensual,true,true);
     }else{
      if(b==null||b.Version!=x.Version)return Error("H",x.IdUsuario,"La configuración cambió. Vuelve a abrirla.");
-     bool diaria=x.Tipo=="D";if(f<(diaria?b.Inicio:b.Fin))return Error("H",x.IdUsuario,"Existe una vigencia posterior programada. Edita esa fecha o elige una posterior.");
+     bool diaria=x.Tipo=="D";if(x.Activo!=(diaria?b.ActivoDia:b.ActivoMes)&&!(await Admin(c,t,"RRHH.METAS.CAMBIAR_ESTADO")).HasValue)return StatusCode(403);if(f<(diaria?b.Inicio:b.Fin))return Error("H",x.IdUsuario,"Existe una vigencia posterior programada. Edita esa fecha o elige una posterior.");
      if(diaria){if(b.Llamadas==x.Llamadas&&b.Citados==x.Citados&&b.ActivoDia==x.Activo&&b.Inicio==f)return Error("H",x.IdUsuario,"No hay cambios.");
       await Exec(c,t,"UPDATE dbo.MetasLlamadas SET MetaLlamadasDia=@l,MetaCitadosDia=@d,ActivoDia=@a,VigenciaDia=@f WHERE IdUsuario=@id",("@l",x.Llamadas.Value),("@d",x.Citados.Value),("@a",x.Activo),("@f",f),("@id",x.IdUsuario));
       await Bitacora(c,t,x.IdUsuario,admin.Value,User.Identity.Name,"Cambio diario",x.Motivo.Trim(),Dia(b.Llamadas,b.Citados,b.ActivoDia,b.Inicio),Dia(x.Llamadas,x.Citados,x.Activo,f),vd:f,l:x.Llamadas,d:x.Citados,ad:x.Activo);
@@ -84,7 +90,7 @@ namespace SistGurkas.Controllers.RRHH.Reclutamiento
   [HttpPost,ValidateAntiForgeryToken] public async Task<IActionResult> Excepcion(MetaGuardarInput x){
    var hoy=Hoy();if(!ModelState.IsValid||string.IsNullOrWhiteSpace(x.Motivo)||!Fecha(x.Inicio,out var f)||(x.Tipo!="D"&&x.Tipo!="M"))return Error("E",x.IdUsuario,"Revisa los campos de la excepción.");
    DateTime fin;if(x.Tipo=="D"){if(f<hoy||!Fecha(x.Fin,out fin)||fin<f||!x.Llamadas.HasValue||!x.Citados.HasValue)return Error("E",x.IdUsuario,"Rango diario o metas inválidos.");}else{if(f<Mes(hoy)||f.Day!=1||!x.Mensual.HasValue)return Error("E",x.IdUsuario,"Mes u objetivo inválido.");fin=f.AddMonths(1).AddDays(-1);}
-   try{using var c=Conexion();await c.OpenAsync();using var t=c.BeginTransaction(IsolationLevel.Serializable);var admin=await Admin(c,t);if(!admin.HasValue)return Forbid();if(!await UsuarioActivo(c,t,x.IdUsuario)||await Bloquear(c,t,x.IdUsuario)==null)return Error("E",x.IdUsuario,"Asigna primero una meta habitual a un usuario activo.");
+   try{using var c=Conexion();await c.OpenAsync();using var t=c.BeginTransaction(IsolationLevel.Serializable);var admin=await Admin(c,t,"RRHH.METAS.EXCEPCIONES");if(!admin.HasValue)return StatusCode(403);if(!await UsuarioActivo(c,t,x.IdUsuario)||await Bloquear(c,t,x.IdUsuario)==null)return Error("E",x.IdUsuario,"Asigna primero una meta habitual a un usuario activo.");
     var existe=await Scalar(c,t,"SELECT TOP(1) IdExcepcion FROM dbo.MetasLlamadasExcepcion WHERE IdUsuario=@id AND Tipo=@tipo AND FechaInicio<=@fin AND FechaFin>=@f AND (FechaCancelacion IS NULL OR (FechaCancelacion>@f AND FechaCancelacion>FechaInicio))",("@id",x.IdUsuario),("@tipo",x.Tipo),("@fin",fin),("@f",f));if(existe!=null)return Error("E",x.IdUsuario,"Ya existe una excepción superpuesta.");
     // Valores nulos tipados para SQL; los parámetros omitidos del otro tipo no se guardan.
     string sql=x.Tipo=="D"?"INSERT dbo.MetasLlamadasExcepcion(IdUsuario,Tipo,FechaInicio,FechaFin,MetaLlamadasDia,MetaCitadosDia,Motivo) OUTPUT INSERTED.IdExcepcion VALUES(@id,'D',@f,@fin,@l,@d,@mot)":"INSERT dbo.MetasLlamadasExcepcion(IdUsuario,Tipo,FechaInicio,FechaFin,MetaCitadosMes,Motivo) OUTPUT INSERTED.IdExcepcion VALUES(@id,'M',@f,@fin,@m,@mot)";
@@ -95,7 +101,7 @@ namespace SistGurkas.Controllers.RRHH.Reclutamiento
   }
   [HttpPost,ValidateAntiForgeryToken] public async Task<IActionResult> Cancelar(int idUsuario,int idExcepcion,string version,string motivo){
    if(string.IsNullOrWhiteSpace(motivo)||motivo.Length>500)return Error("E",idUsuario,"Indica el motivo de cancelación.");
-   try{using var c=Conexion();await c.OpenAsync();using var t=c.BeginTransaction(IsolationLevel.Serializable);var admin=await Admin(c,t);if(!admin.HasValue)return Forbid();if(await Bloquear(c,t,idUsuario)==null)return Error("E",idUsuario,"Configuración inexistente.");
+   try{using var c=Conexion();await c.OpenAsync();using var t=c.BeginTransaction(IsolationLevel.Serializable);var admin=await Admin(c,t,"RRHH.METAS.EXCEPCIONES");if(!admin.HasValue)return StatusCode(403);if(await Bloquear(c,t,idUsuario)==null)return Error("E",idUsuario,"Configuración inexistente.");
     string tipo;DateTime inicio,fin;string detalle;using(var q=Cmd(c,t,"SELECT Tipo,FechaInicio,FechaFin,FechaCancelacion,VersionFila,MetaLlamadasDia,MetaCitadosDia,MetaCitadosMes FROM dbo.MetasLlamadasExcepcion WHERE IdExcepcion=@ex AND IdUsuario=@id",("@ex",idExcepcion),("@id",idUsuario)))using(var r=await q.ExecuteReaderAsync()){
      if(!await r.ReadAsync()||!r.IsDBNull(3)||!Version(version,(byte[])r[4]))return Error("E",idUsuario,"Excepción modificada o no disponible.");tipo=S(r,0);inicio=r.GetDateTime(1);fin=r.GetDateTime(2);detalle=tipo=="D"?$"Llamadas: {N(r,5)}; Citados: {N(r,6)}":$"Citados mensuales: {N(r,7)}";}
     var hoy=Hoy();if(fin<hoy)return Error("E",idUsuario,"No se cancela un periodo cerrado.");var f=tipo=="M"?Mes(hoy):hoy;

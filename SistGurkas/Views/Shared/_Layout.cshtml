@@ -1,3 +1,15 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration ConfigPermisos
+@inject Microsoft.Extensions.Logging.ILogger<SistGurkas.Services.Seguridad.PermisosMenuLog> LogPermisos
+@{
+    var accesoMenu = await SistGurkas.Services.Seguridad.PermisosService.LeerAccesoAsync(Context, ConfigPermisos, LogPermisos);
+    var adminMenu = accesoMenu.EsAdministrador;
+    var verLlamadas = accesoMenu.Tiene("RRHH.LLAMADAS.VER");
+    var verMetas = accesoMenu.Tiene("RRHH.METAS.VER");
+    var verPersonal = accesoMenu.Tiene("RRHH.LISTANEGRA.VER");
+    var verOperaciones = accesoMenu.Tiene("OPERACIONES.REQUERIMIENTOS.VER");
+    var verNotificaciones = accesoMenu.Tiene(SistGurkas.Services.Seguridad.PermisosService.NotificacionesSeleccion);
+    var verRRHH = verLlamadas || verMetas || verPersonal;
+}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -119,9 +131,9 @@
                         <div class="app-navbar flex-shrink-0">
 
 
-                            @if (User.Identity?.IsAuthenticated == true)
+                            @if (accesoMenu.UsuarioValido)
                             {
-                                <div id="snRoot" class="app-navbar-item ms-1 ms-md-3 position-relative" data-estado="@Url.Content("~/NotificacionesSeleccion/Estado")" data-listar="@Url.Content("~/NotificacionesSeleccion/Listar")" data-leer="@Url.Content("~/NotificacionesSeleccion/Leer")">
+                                <div id="snRoot" data-avisos-seleccion="@(verNotificaciones ? "true" : "false")" class="app-navbar-item ms-1 ms-md-3 position-relative" data-estado="@Url.Content("~/NotificacionesSeleccion/Estado")" data-listar="@Url.Content("~/NotificacionesSeleccion/Listar")" data-leer="@Url.Content("~/NotificacionesSeleccion/Leer")">
                                     @Html.AntiForgeryToken()
                                     <button id="snBell" type="button" class="btn btn-icon btn-custom btn-icon-muted btn-active-light btn-active-color-primary w-35px h-35px position-relative" aria-label="Notificaciones" aria-expanded="false" aria-controls="snPanel">
                                         <i class="ki-duotone ki-notification-status fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span><span class="path3"></span><span class="path4"></span></i>
@@ -253,13 +265,12 @@
 
                                     <div class="menu-item px-5">
 
-                                        <a asp-controller="Acceso"
-                                           asp-action="Salir"
-                                           class="menu-link px-5">
-
-                                            Cerrar sesión
-
-                                        </a>
+                                        <form id="sgLogoutForm" asp-controller="Acceso" asp-action="Logout"
+                                              method="post" asp-antiforgery="true" class="m-0">
+                                            <button type="submit" class="menu-link px-5 border-0 bg-transparent w-100 text-start">
+                                                Cerrar sesión
+                                            </button>
+                                        </form>
 
                                     </div>
 
@@ -449,6 +460,8 @@
                                          SEPARADOR
                                     ============================== -->
 
+                                    @if (adminMenu || verRRHH || verOperaciones)
+                                    {
                                     <div class="menu-item pt-5">
 
                                         <div class="menu-content">
@@ -465,6 +478,7 @@
                                         </div>
 
                                     </div>
+                                    }
 
                                     <!-- ======== MÓDULOS ======== -->
                                     <!--begin:Menu item - Recursos Humanos-->
@@ -480,6 +494,8 @@
                                     }
 
                                     <!-- ======== Recursos Humanos ======== -->
+                                    @if (verRRHH)
+                                    {
                                     <div data-kt-menu-trigger="click"
                                          class="menu-item menu-accordion @(rrhhActivo ? "here show" : "")">
 
@@ -499,7 +515,9 @@
 
                                         <div class="menu-sub menu-sub-accordion">
 
-                                            <!-- ======== Reclutamiento ======== -->
+                                            <!-- ======== Reclutamiento RRHH ======== -->
+                                            @if (verLlamadas || verMetas)
+                                            {
                                             <div data-kt-menu-trigger="click"
                                                  class="menu-item menu-accordion @(reclutamientoActivo ? "here show" : "")">
 
@@ -520,6 +538,8 @@
                                                 <div class="menu-sub menu-sub-accordion">
 
                                                     <!-- Registro de llamadas -->
+                                                    @if (verLlamadas)
+                                                    {
                                                     <div class="menu-item">
 
                                                         <a class="menu-link @(controllerRRHH == "Reclutamiento" ? "active" : "")"
@@ -537,31 +557,38 @@
                                                         </a>
 
                                                     </div>
+                                                    }
 
-                                                    <!-- Metas de reclutamiento -->
-                                                    <div class="menu-item">
+                                                    @if (verMetas)
+                                                    {
+                                                        <!-- Metas de reclutamiento -->
+                                                        <div class="menu-item">
 
-                                                        <a class="menu-link @(controllerRRHH == "Metas" ? "active" : "")"
-                                                           asp-controller="Metas"
-                                                           asp-action="Index">
+                                                            <a class="menu-link @(controllerRRHH == "Metas" ? "active" : "")"
+                                                               asp-controller="Metas"
+                                                               asp-action="Index">
 
-                                                            <span class="menu-bullet">
-                                                                <span class="bullet bullet-dot"></span>
-                                                            </span>
+                                                                <span class="menu-bullet">
+                                                                    <span class="bullet bullet-dot"></span>
+                                                                </span>
 
-                                                            <span class="menu-title">
-                                                                Metas de reclutamiento
-                                                            </span>
+                                                                <span class="menu-title">
+                                                                    Metas de reclutamiento
+                                                                </span>
 
-                                                        </a>
+                                                            </a>
 
-                                                    </div>
+                                                        </div>
+                                                    }
 
                                                 </div>
 
                                             </div>
+                                            }
 
                                             <!-- ======== Personal ======== -->
+                                            @if (verPersonal)
+                                            {
                                             <div data-kt-menu-trigger="click"
                                                  class="menu-item menu-accordion @(personalActivo ? "here show" : "")">
 
@@ -603,14 +630,18 @@
                                                 </div>
 
                                             </div>
+                                            }
 
                                         </div>
 
                                     </div>
+                                    }
 
                                     <!--end:Menu item - Recursos Humanos-->
 
                                     <!--begin:Menu item - Logística-->
+                                    @if (adminMenu)
+                                    {
                                     <div data-kt-menu-trigger="click"
                                          class="menu-item menu-accordion">
 
@@ -1541,6 +1572,7 @@
                                         <!--end:Menu sub-->
 
                                     </div>
+                                    }
                                     <!--end:Menu item - Logística-->
                                   
                                     <!--begin:Menu item - Operaciones-->
@@ -1552,6 +1584,8 @@
                                         var operacionesActivo = requerimientoPersonalActivo;
                                     }
 
+                                    @if (verOperaciones)
+                                    {
                                     <div data-kt-menu-trigger="click"
                                          class="menu-item menu-accordion @(operacionesActivo ? "here show" : "")">
 
@@ -1602,6 +1636,7 @@
                                         <!--end:Menu sub-->
 
                                     </div>
+                                    }
                                     <!--end:Menu item - Operaciones-->
 
 
@@ -1615,6 +1650,8 @@
                     || controllerActual == "Penalidad";
 }
 
+@if (adminMenu)
+{
 <div data-kt-menu-trigger="click"
      class="menu-item menu-accordion @(comercialActivo ? "here show" : "")">
 
@@ -1694,9 +1731,12 @@
 
     </div>
 </div>
+}
 <!--end:Menu item - Comercial-->
 
 <!--begin:Menu item - Administración y Planillas-->
+                                    @if (adminMenu)
+                                    {
                                     <div data-kt-menu-trigger="click"
                                          class="menu-item menu-accordion">
 
@@ -1773,22 +1813,29 @@
                                         <!--end:Menu sub-->
 
                                     </div>
+                                    }
                                     <!--end:Menu item - Administración y Planillas-->
 
                                     <!-- MAESTROS CORPORATIVOS: visibles para usuarios autorizados -->
+@if (adminMenu)
+{
+
 <div class="menu-item pt-5"><div class="menu-content"><span class="menu-heading fw-bold text-uppercase fs-7">Maestros corporativos</span></div></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Unidad" asp-action="Index"><span class="menu-icon"><i class="ki-duotone ki-office-bag fs-2"></i></span><span class="menu-title">Unidades</span></a></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Sede" asp-action="Index"><span class="menu-icon"><i class="ki-duotone ki-geolocation fs-2"></i></span><span class="menu-title">Sedes</span></a></div>
+}
 
                                     <!-- COMMERCIAL PRIVADAS -->
+@if (adminMenu)
+{
+
 <div class="menu-item pt-5"><div class="menu-content"><span class="menu-heading fw-bold text-uppercase fs-7">Comercial Privadas</span></div></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Index"><span class="menu-icon"><i class="ki-duotone ki-chart-simple fs-2"></i></span><span class="menu-title">Mi Gestión KAM</span></a></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Prospectos"><span class="menu-icon"><i class="ki-duotone ki-briefcase fs-2"></i></span><span class="menu-title">Cartera / Prospectos</span></a></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Gestiones"><span class="menu-icon"><i class="ki-duotone ki-notepad fs-2"></i></span><span class="menu-title">Historial de gestiones</span></a></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Seguimientos"><span class="menu-icon"><i class="ki-duotone ki-calendar fs-2"></i></span><span class="menu-title">Agenda / Seguimientos</span></a></div>
 <div class="menu-item"><a class="menu-link" asp-controller="Comercial" asp-action="Oportunidades"><span class="menu-icon"><i class="ki-duotone ki-chart-simple fs-2"></i></span><span class="menu-title">Oportunidades / Funnel</span></a></div>
-
-
+}
 
                                     <!--begin:Menu item - Gestión del Sistema-->
                                     @{
@@ -1813,6 +1860,8 @@
                                     }
 
                                     <!-- ======== Gestión del Sistema ======== -->
+                                    @if (adminMenu)
+                                    {
                                     <div data-kt-menu-trigger="click"
                                          class="menu-item menu-accordion @(gestionSistemaActivo ? "here show" : "")">
 
@@ -2057,6 +2106,7 @@
                                         <!--end:Menu sub-->
 
                                     </div>
+                                    }
                                     <!--end:Menu item - Gestión del Sistema-->
 
 
@@ -2113,6 +2163,33 @@
     </div>
 
 
+    @if (Context.User.Identity?.IsAuthenticated == true)
+    {
+        <div class="modal fade" id="sgSesionModal" tabindex="-1" aria-labelledby="sgSesionTitulo" aria-hidden="true"
+             data-bs-backdrop="static" data-bs-keyboard="false"
+             data-estado="@Url.Action("EstadoSesion", "Acceso")"
+             data-actividad="@Url.Action("ActividadSesion", "Acceso")"
+             data-login="@Url.Action("Index", "Acceso")">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-3" id="sgSesionTitulo">Aviso de seguridad</h2>
+                    </div>
+                    <div class="modal-body">
+                        <p id="sgSesionMensaje" class="fs-6">Tu sesión se cerrará por seguridad debido a la inactividad.</p>
+                        <div id="sgSesionContador" class="fs-2x fw-bold text-warning text-center py-3" aria-live="off"></div>
+                        <p class="text-muted mb-0" id="sgSesionAyuda">Selecciona Continuar sesión para seguir trabajando.</p>
+                        <p class="text-danger mt-3 mb-0 d-none" id="sgSesionError" role="alert"></p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" id="sgSesionSalir" class="btn btn-light">Cerrar sesión</button>
+                        <button type="button" id="sgSesionContinuar" class="btn btn-primary">Continuar sesión</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
     <!-- ============================================================
          JAVASCRIPT METRONIC
     ============================================================= -->
@@ -2149,17 +2226,18 @@
 (() => {
  const root=document.getElementById('snRoot'); if(!root)return;
  const el=id=>document.getElementById(id), bell=el('snBell'), panel=el('snPanel'), list=el('snList'), count=el('snCount'), headerCount=el('snHeaderCount');
+ const avisosSeleccion=root.dataset.avisosSeleccion==='true';
  let page=1, seq=0, loading=false, statusPromise=null, permitted=false;
  const request=async(url,options={})=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});if(!r.ok||r.redirected||!(r.headers.get('content-type')||'').includes('application/json'))throw Error('Respuesta HTTP '+r.status);return r.json();};
  function close(){cancelHoverClose();openAttempt++;seq++;loading=false;panel.classList.add('d-none');bell.setAttribute('aria-expanded','false');}
  function hide(){permitted=false;headerCount.textContent='';count.classList.add('d-none');list.replaceChildren();line(list,'div','No se pudo verificar el acceso a las notificaciones.','text-muted p-2');const retry=line(list,'button','Reintentar','btn btn-sm btn-light-primary');retry.type='button';retry.onclick=async()=>{await status();if(permitted)load();};el('snPrev').disabled=true;el('snNext').disabled=true;}
- function status(){if(statusPromise)return statusPromise;statusPromise=(async()=>{try{const d=await request(root.dataset.estado);if(!d.autorizado){hide();return;}permitted=true;headerCount.textContent=String(d.sinLeer)+' sin leer';count.textContent=d.sinLeer>99?'99+':String(d.sinLeer);count.classList.toggle('d-none',!d.sinLeer);}catch(error){console.warn('Notificaciones: error de contador',error);headerCount.textContent='';count.classList.add('d-none');if(!permitted)hide();}finally{statusPromise=null;}})();return statusPromise;}
+ function status(){if(!avisosSeleccion)return Promise.resolve();if(statusPromise)return statusPromise;statusPromise=(async()=>{try{const d=await request(root.dataset.estado);if(!d.autorizado){hide();return;}permitted=true;headerCount.textContent=String(d.sinLeer)+' sin leer';count.textContent=d.sinLeer>99?'99+':String(d.sinLeer);count.classList.toggle('d-none',!d.sinLeer);}catch(error){console.warn('Notificaciones: error de contador',error);headerCount.textContent='';count.classList.add('d-none');if(!permitted)hide();}finally{statusPromise=null;}})();return statusPromise;}
  function line(parent,tag,text,cls){const x=document.createElement(tag);x.textContent=text;x.className=cls;parent.append(x);return x;}
  async function load(){if(!permitted)return;const token=++seq;loading=true;el('snPrev').disabled=true;el('snNext').disabled=true;list.textContent='Cargando…';try{const url=new URL(root.dataset.listar,location.href);url.searchParams.set('pagina',page);const d=await request(url);if(token!==seq)return;list.replaceChildren();if(!Array.isArray(d.filas))throw Error('Respuesta de listado inválida');if(!d.filas.length)line(list,'div','Sin notificaciones disponibles.','text-muted p-3');for(const n of d.filas){const cancelled=n.tipo==='REQUERIMIENTO_CANCELADO';const item=line(list,'div','','d-flex align-items-start py-4 gap-3');const symbol=line(item,'div','','symbol symbol-35px flex-shrink-0');const label=line(symbol,'span','', 'symbol-label '+(cancelled?'bg-light-danger':'bg-light-primary'));const icon=line(label,'i','', 'ki-duotone '+(cancelled?'ki-information text-danger':'ki-abstract-28 text-primary')+' fs-2');icon.setAttribute('aria-hidden','true');for(let i=1;i<=(cancelled?3:2);i++)line(icon,'span','','path'+i);const content=line(item,'div','','flex-grow-1');content.style.minWidth='0';line(content,'div',(cancelled?'Requerimiento cancelado · ':'Nuevo requerimiento · ')+n.codigo,'fs-6 text-gray-800 fw-bold text-break');line(content,'div',n.cantidad+' vacantes · '+n.prioridad+' · '+n.estado,'text-muted fs-7 text-break');line(content,'span',n.fecha,'badge badge-light fs-8 mt-2');if(!n.leida){const btn=line(content,'button','Marcar como leída','btn btn-sm btn-light-primary mt-2 d-block');btn.type='button';btn.onclick=async()=>{btn.disabled=true;try{const body=new URLSearchParams({id:n.id,__RequestVerificationToken:root.querySelector('input[name="__RequestVerificationToken"]').value});await request(root.dataset.leer,{method:'POST',body});await status();if(permitted&&!panel.classList.contains('d-none'))await load();}catch{btn.disabled=false;btn.textContent='Reintentar marcar como leída';}};}else line(content,'div','Leída','text-muted fs-8 mt-2');}el('snPage').textContent=String(page);el('snPrev').disabled=page===1;el('snNext').disabled=d.filas.length<20;}catch(error){console.warn('Notificaciones: error de listado',error);if(token===seq){list.replaceChildren();line(list,'div','No se pudieron consultar las notificaciones.','text-muted p-2');const retry=line(list,'button','Reintentar','btn btn-sm btn-light-primary mt-2');retry.type='button';retry.onclick=()=>load();}}finally{if(token===seq)loading=false;}}
  let hoverTimer=null, openAttempt=0;
  const hoverDesktop=()=>window.matchMedia('(min-width: 992px) and (hover: hover) and (pointer: fine)').matches;
  function cancelHoverClose(){clearTimeout(hoverTimer);hoverTimer=null;}
- async function openPanel(){if(!panel.classList.contains('d-none'))return;const attempt=++openAttempt;page=1;panel.classList.remove('d-none');bell.setAttribute('aria-expanded','true');if(!permitted){list.textContent='Consultando notificaciones…';await status();}if(attempt!==openAttempt||panel.classList.contains('d-none'))return;if(permitted)load();else hide();}
+ async function openPanel(){if(!panel.classList.contains('d-none'))return;const attempt=++openAttempt;page=1;panel.classList.remove('d-none');bell.setAttribute('aria-expanded','true');if(!avisosSeleccion){headerCount.textContent='0 sin leer';count.classList.add('d-none');list.replaceChildren();line(list,'div','No tienes notificaciones disponibles.','text-muted p-3');el('snPage').textContent='';el('snPrev').disabled=true;el('snNext').disabled=true;return;}if(!permitted){list.textContent='Consultando notificaciones…';await status();}if(attempt!==openAttempt||panel.classList.contains('d-none'))return;if(permitted)load();else hide();}
  bell.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&hoverDesktop()){cancelHoverClose();openPanel();}});
  root.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')cancelHoverClose();});
  root.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&hoverDesktop()){cancelHoverClose();hoverTimer=setTimeout(()=>{if(!root.matches(':hover')&&!panel.contains(document.activeElement))close();},200);}});
@@ -2167,9 +2245,13 @@
  bell.onclick=e=>{cancelHoverClose();if(hoverDesktop()&&e.detail>0&&(!e.pointerType||e.pointerType==='mouse')){openPanel();return;}if(!panel.classList.contains('d-none'))close();else openPanel();};
  el('snPrev').onclick=()=>{if(!loading&&page>1){page--;load();}};el('snNext').onclick=()=>{if(!loading){page++;load();}};
  document.addEventListener('click',e=>{if(!root.contains(e.target))close();});document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
- status();setInterval(()=>{if(!document.hidden)status();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)status();});
+ if(avisosSeleccion){status();setInterval(()=>{if(!document.hidden)status();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)status();});}else{headerCount.textContent='0 sin leer';}
 })();
 </script>
+    @if (Context.User.Identity?.IsAuthenticated == true)
+    {
+        <script src="~/js/seguridad/sesion-inactividad.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 
 </body>

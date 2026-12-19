@@ -2,10 +2,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using System.Data;
 using System.Security.Claims;
+using Microsoft.Extensions.Logging;
 
 namespace SistGurkas.Services.Seguridad;
 
-public sealed class SeguridadAuthService(IConfiguration config)
+public sealed class SeguridadAuthService(IConfiguration config, ILogger<SeguridadAuthService>? logger = null)
 {
     private string Cs => config.GetConnectionString("SistGurkas") ?? throw new InvalidOperationException("Falta ConnectionStrings:SistGurkas.");
     private readonly PasswordHasher<AuthUser> _hasher = new();
@@ -45,7 +46,7 @@ public sealed class SeguridadAuthService(IConfiguration config)
         return Convert.ToInt32(id);
     }
 
-    public async Task<AuthResult> AutenticarAsync(string usuario, string clave)
+    public async Task<AuthResult> AutenticarAsync(string usuario, string clave, ContextoAuditoria? contexto = null)
     {
         await using var cn = new SqlConnection(Cs);
         await using var cmd = new SqlCommand("dbo.SP_USUARIO_LOGIN_LOOKUP", cn) { CommandType = CommandType.StoredProcedure };
@@ -70,16 +71,31 @@ public sealed class SeguridadAuthService(IConfiguration config)
             if (rd["RolCodigo"] is not DBNull) roles.Add((string)rd["RolCodigo"]);
             if (rd["PermisoCodigo"] is not DBNull) permisos.Add((string)rd["PermisoCodigo"]);
         }
-        if (user is null) return AuthResult.Fail("Usuario o contraseña incorrectos.");
-        if (!user.Estado) return AuthResult.Fail("La cuenta está desactivada. Contacta al administrador.");
-        if (user.Bloqueado) return AuthResult.Fail("La cuenta está bloqueada. Contacta al administrador.");
+        // El lector ya no es necesario; liberar la conexión antes de las escrituras.
+        await rd.DisposeAsync();
+        await cn.CloseAsync();
+        if (user is null)
+        {
+            await RegistrarSesionAsync("LOGIN_FALLIDO", null, contexto);
+            return AuthResult.Fail("Usuario o contraseña incorrectos.");
+        }
+        if (!user.Estado)
+        {
+            await RegistrarSesionAsync("LOGIN_FALLIDO", user.Id, contexto);
+            return AuthResult.Fail("La cuenta está desactivada. Contacta al administrador.");
+        }
+        if (user.Bloqueado)
+        {
+            await RegistrarSesionAsync("LOGIN_FALLIDO", user.Id, contexto);
+            return AuthResult.Fail("La cuenta está bloqueada. Contacta al administrador.");
+        }
         var verification = _hasher.VerifyHashedPassword(user, user.Hash, clave);
         if (verification == PasswordVerificationResult.Failed)
         {
-            await EjecutarAsync("dbo.SP_USUARIO_LOGIN_INTENTO_FALLIDO", ("@IdUsuario", user.Id), ("@MaxIntentos", 5));
+            await EjecutarAsync("dbo.SP_USUARIO_LOGIN_INTENTO_FALLIDO", contexto, ("@IdUsuario", user.Id), ("@MaxIntentos", 5));
             return AuthResult.Fail("Usuario o contraseña incorrectos.");
         }
-        await EjecutarAsync("dbo.SP_USUARIO_LOGIN_EXITO", ("@IdUsuario", user.Id));
+        await EjecutarAsync("dbo.SP_USUARIO_LOGIN_EXITO", contexto, ("@IdUsuario", user.Id));
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
@@ -92,11 +108,27 @@ public sealed class SeguridadAuthService(IConfiguration config)
         return AuthResult.Success(claims);
     }
 
-    private async Task EjecutarAsync(string sp, params (string Name, object Value)[] parameters)
+    // Eventos adicionales: un fallo de auditoría no debe impedir el ingreso/cierre.
+    public async Task RegistrarSesionAsync(string evento, int? idUsuario, ContextoAuditoria? contexto)
+    {
+        try
+        {
+            await AuditoriaService.RegistrarSesionAsync(Cs, evento, idUsuario, contexto);
+        }
+        catch (Exception ex)
+        {
+            // No escribir mensajes SQL, credenciales, IP ni User-Agent en el log técnico.
+            logger?.LogWarning("No se pudo registrar auditoría de sesión {Evento}. Tipo={Tipo}; CodigoSQL={CodigoSQL}.",
+                evento, ex.GetType().Name, (ex as SqlException)?.Number);
+        }
+    }
+
+    private async Task EjecutarAsync(string sp, ContextoAuditoria? contexto, params (string Name, object Value)[] parameters)
     {
         await using var cn = new SqlConnection(Cs);
         await using var cmd = new SqlCommand(sp, cn) { CommandType = CommandType.StoredProcedure };
         foreach (var p in parameters) cmd.Parameters.Add(p.Name, SqlDbType.Int).Value = p.Value;
+        AuditoriaService.AgregarParametros(cmd, contexto);
         await cn.OpenAsync();
         await cmd.ExecuteNonQueryAsync();
     }

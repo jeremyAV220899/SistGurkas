@@ -32,7 +32,8 @@ public class AccesoController : Controller
             ViewBag.BootstrapDisponible = await _auth.BootstrapDisponibleAsync();
             return View(model);
         }
-        var result = await _auth.AutenticarAsync(model.Usuario, model.Clave);
+        var contexto = AuditoriaService.Capturar(HttpContext);
+        var result = await _auth.AutenticarAsync(model.Usuario, model.Clave, contexto);
         if (!result.Ok)
         {
             ModelState.AddModelError(string.Empty, result.Message);
@@ -41,6 +42,8 @@ public class AccesoController : Controller
         }
         var identity = new ClaimsIdentity(result.Claims, CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+        if (int.TryParse(identity.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var idUsuario) && idUsuario > 0)
+            await _auth.RegistrarSesionAsync("LOGIN_EXITOSO", idUsuario, contexto);
         return RedirectToAction("Index", "Home");
     }
 
@@ -78,11 +81,39 @@ public class AccesoController : Controller
     }
 
     [Authorize]
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult EstadoSesion([FromServices] SesionInactividadService sesiones)
+    {
+        return RespuestaSesion(sesiones.Consultar(User));
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult ActividadSesion([FromServices] SesionInactividadService sesiones)
+    {
+        return RespuestaSesion(sesiones.RegistrarActividad(User));
+    }
+
+    private IActionResult RespuestaSesion(EstadoSesionInactividad? estado)
+    {
+        if (estado is null) return Unauthorized();
+        return Json(new { limiteMinutos = estado.LimiteMinutos, avisoSegundos = estado.AvisoSegundos,
+            restanteSegundos = estado.RestanteSegundos });
+    }
+
+    [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
+        var contexto = AuditoriaService.Capturar(HttpContext);
+        var idValido = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var idUsuario) && idUsuario > 0;
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (idValido)
+            await _auth.RegistrarSesionAsync("LOGOUT", idUsuario, contexto);
         return RedirectToAction(nameof(Index));
     }
 }
