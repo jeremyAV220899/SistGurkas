@@ -107,8 +107,8 @@ WHERE u.Usuario=@Usuario AND u.Estado=1 AND u.Bloqueado=0 AND u.DebeCambiarClave
         if(seccion=="Usuarios"&&a.Admin&&a.Permisos.Contains("ERP.USUARIOS.CREAR")) {
             if(!a.Permisos.Contains("ERP.ROLES.ADMINISTRAR"))m.AltaAviso="Falta el permiso para asignar roles.";
             else {
-                using var disponible=Cmd(c,null,"SELECT CASE WHEN OBJECT_ID(N'dbo.SP_USUARIO_CREAR_V12',N'P') IS NOT NULL AND HAS_PERMS_BY_NAME(N'dbo.SP_USUARIO_CREAR_V12',N'OBJECT',N'EXECUTE')=1 AND EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'dbo.SP_USUARIO_CREAR_V12',N'P') AND name=N'@ConfirmarAdmin') THEN 1 ELSE 0 END",false);
-                if(Convert.ToInt32(disponible.ExecuteScalar())!=1)m.AltaAviso="Falta aplicar el SQL de alta V13 o verificar el permiso EXECUTE de la cuenta de aplicación.";
+                using var disponible=Cmd(c,null,"SELECT CASE WHEN OBJECT_ID(N'dbo.SP_USUARIO_CREAR_V12',N'P') IS NOT NULL AND OBJECT_ID(N'dbo.SP_USUARIO_CREAR_CON_SESION',N'P') IS NOT NULL AND HAS_PERMS_BY_NAME(N'dbo.SP_USUARIO_CREAR_CON_SESION',N'OBJECT',N'EXECUTE')=1 AND EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'dbo.SP_USUARIO_CREAR_V12',N'P') AND name=N'@ConfirmarAdmin') THEN 1 ELSE 0 END",false);
+                if(Convert.ToInt32(disponible.ExecuteScalar())!=1)m.AltaAviso="Falta aplicar el SQL de alta V13/V19 o verificar el permiso EXECUTE de la cuenta de aplicación.";
                 else {
                     m.RolesCreacion=Rows(c,null,"SELECT IdRol,Codigo,Nombre FROM dbo.T_ROL WHERE Estado=1 ORDER BY Nombre,IdRol",false);
                     m.AltaDisponible=m.RolesCreacion.Count>0;

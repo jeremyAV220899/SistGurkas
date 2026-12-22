@@ -19,6 +19,12 @@ public sealed class SeguridadAuthService(IConfiguration config, ILogger<Segurida
         return _hasher.HashPassword(new AuthUser { Usuario = usuario.Trim() }, clave);
     }
 
+    public bool VerificarClaveActual(string usuario, string hash, string clave)
+    {
+        return _hasher.VerifyHashedPassword(new AuthUser { Usuario = usuario }, hash, clave)
+            != PasswordVerificationResult.Failed;
+    }
+
     public async Task<bool> BootstrapDisponibleAsync()
     {
         await using var cn = new SqlConnection(Cs);
@@ -101,7 +107,8 @@ public sealed class SeguridadAuthService(IConfiguration config, ILogger<Segurida
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.Usuario),
             new("display_name", user.Nombre.Trim()),
-            new("must_change_password", user.DebeCambiarClave.ToString().ToLowerInvariant())
+            new("must_change_password", user.DebeCambiarClave.ToString().ToLowerInvariant()),
+            new("sistgurkas_credential_stamp", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.Unicode.GetBytes(user.Hash))))
         };
         claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
         claims.AddRange(permisos.Select(p => new Claim("permission", p)));

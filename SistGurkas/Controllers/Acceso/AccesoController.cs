@@ -83,25 +83,25 @@ public class AccesoController : Controller
     [Authorize]
     [HttpGet]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public IActionResult EstadoSesion([FromServices] SesionInactividadService sesiones)
+    public async Task<IActionResult> EstadoSesion([FromServices] SesionInactividadService sesiones)
     {
-        return RespuestaSesion(sesiones.Consultar(User));
+        return RespuestaSesion(await sesiones.ConsultarAsync(User, HttpContext.RequestAborted));
     }
 
     [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public IActionResult ActividadSesion([FromServices] SesionInactividadService sesiones)
+    public async Task<IActionResult> ActividadSesion([FromServices] SesionInactividadService sesiones)
     {
-        return RespuestaSesion(sesiones.RegistrarActividad(User));
+        return RespuestaSesion(await sesiones.RegistrarActividadAsync(User, HttpContext.RequestAborted));
     }
 
     private IActionResult RespuestaSesion(EstadoSesionInactividad? estado)
     {
         if (estado is null) return Unauthorized();
         return Json(new { limiteMinutos = estado.LimiteMinutos, avisoSegundos = estado.AvisoSegundos,
-            restanteSegundos = estado.RestanteSegundos });
+            restanteSegundos = estado.RestanteSegundos, ilimitado = estado.LimiteMinutos == 0 });
     }
 
     [Authorize]

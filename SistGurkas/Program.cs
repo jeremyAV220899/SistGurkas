@@ -8,8 +8,6 @@ using Microsoft.AspNetCore.Authorization;
 using SistGurkas.Services.Seguridad;
 
 var builder = WebApplication.CreateBuilder(args);
-// Configuración independiente: no reemplaza appsettings.json ni sus secretos.
-builder.Configuration.AddJsonFile("appsettings.Sesiones.json", optional: true, reloadOnChange: true);
 const long maxUploadSize = 100L * 1024 * 1024;
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = maxUploadSize);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = maxUploadSize);
@@ -39,7 +37,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Events.OnValidatePrincipal = async context =>
         {
             var sesiones = context.HttpContext.RequestServices.GetRequiredService<SesionInactividadService>();
-            if (sesiones.Consultar(context.Principal) is null)
+            if (await sesiones.ConsultarAsync(context.Principal, context.HttpContext.RequestAborted) is null)
             {
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

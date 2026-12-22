@@ -19,7 +19,7 @@
     string UrlLista(int pagina,int id=0)=>ruta+"?pagina="+pagina+"&tamano="+Model.Tamano+"&filtro="+Uri.EscapeDataString(Model.Filtro??"")+"&estado="+Uri.EscapeDataString(Model.Estado??"")+(id>0?"&id="+id:"");
     var titulo=audit?"Auditoría":Model.Seccion;
     var singular=usuarios?"usuario":permisos?"permiso":"rol";
-    var colCount=usuarios?6:roles?6:audit?6:5;
+    var colCount=usuarios?7:roles?6:audit?6:5;
     var seleccionado=Model.Filas.FirstOrDefault(r=>V(r,usuarios?"IdUsuario":roles?"IdRol":"IdPermiso")==Model.Id.ToString());
     var nombreSeleccionado=seleccionado==null?"#"+Model.Id:V(seleccionado,usuarios?"Usuario":"Nombre");
 }
@@ -68,7 +68,7 @@
             <div class="table-responsive">
                 <table class="table table-row-bordered table-row-gray-300 align-middle gs-3 gy-4 seg-table mb-0">
                     <thead><tr class="fw-bold fs-7 text-gray-600 text-uppercase bg-light">
-                        @if(usuarios){<th>Usuario</th><th>Correo</th><th>Roles</th><th>Estado</th><th>Último acceso</th><th class="text-end">Acciones</th>}
+                        @if(usuarios){<th>Usuario</th><th>Correo</th><th>Roles</th><th>Estado</th><th>Último acceso</th><th>Inactividad</th><th class="text-end">Acciones</th>}
                         else if(roles){<th>Rol</th><th>Descripción</th><th>Estado</th><th class="text-center">Usuarios</th><th class="text-center">Permisos</th><th class="text-end">Acciones</th>}
                         else if(audit){<th>Fecha y hora</th><th>Usuario</th><th>Responsable</th><th>Evento</th><th>Detalle</th><th>IP</th>}
                         else{<th>Módulo</th><th>Permiso</th><th>Descripción</th><th>Estado</th><th class="text-end">Acciones</th>}
@@ -85,6 +85,7 @@
                             <td class="seg-wrap">@Texto(r,"Correo")</td><td class="seg-wrap">@Texto(r,"Roles")</td>
                             <td><div class="d-flex flex-column align-items-start gap-1"><span class="badge @(activo?"badge-light-success":"badge-light-secondary")">@(activo?"Activo":"Inactivo")</span>@if(bloqueado){<span class="badge badge-light-danger">Bloqueado</span>}else{<span class="text-muted fs-8">Sin bloqueo</span>}</div></td>
                             <td class="text-nowrap fs-7">@Fecha(r,"UltimoAcceso")</td>
+                            <td class="text-nowrap">@(V(r,"MinutosInactividad") switch { "0"=>"Ilimitado", "90"=>"1 h 30 min", "120"=>"2 horas", "180"=>"3 horas", _=>"1 hora" })</td>
                         }else if(roles){
                             <td class="seg-wrap"><div class="fw-bold text-gray-800">@V(r,"Nombre")</div><div class="text-muted fs-7">@V(r,"Codigo")</div>@if(protegido){<span class="badge badge-light-warning mt-1">Administrador protegido</span>}</td>
                             <td class="seg-wrap">@Texto(r,"Descripcion")</td><td><span class="badge @(activo?"badge-light-success":"badge-light-secondary")">@(activo?"Activo":"Inactivo")</span></td><td class="text-center">@Texto(r,"Usuarios")</td><td class="text-center">@Texto(r,"Permisos")</td>
@@ -96,7 +97,7 @@
                         @if(usuarios||roles||permisos){
                             <td class="text-end seg-actions"><div class="d-flex justify-content-end flex-wrap gap-2">
                                 @if(idNumero>0){<a class="btn btn-sm btn-light-primary seg-detail" href="@UrlLista(Model.Pagina,idNumero)">@(usuarios?"Roles":roles?"Permisos":"Roles asociados")</a>}
-                                @if(!protegido&&puedeEditar){<button type="button" class="btn btn-sm btn-light seg-edit" data-id="@id" data-nombre="@V(r,"Nombre")" data-usuario="@V(r,"Usuario")" data-codigo="@V(r,"Codigo")" data-correo="@V(r,"Correo")" data-nombres="@V(r,"Nombres")" data-apellidos="@V(r,"Apellidos")" data-descripcion="@V(r,"Descripcion")" data-estado="@(activo?"true":"false")">Editar</button>}
+                                @if((!protegido||usuarios)&&puedeEditar){<button type="button" class="btn btn-sm btn-light seg-edit" data-id="@id" data-nombre="@V(r,"Nombre")" data-usuario="@V(r,"Usuario")" data-codigo="@V(r,"Codigo")" data-correo="@V(r,"Correo")" data-nombres="@V(r,"Nombres")" data-apellidos="@V(r,"Apellidos")" data-descripcion="@V(r,"Descripcion")" data-minutos-inactividad="@V(r,"MinutosInactividad")" data-protegido="@(protegido?"true":"false")" data-estado="@(activo?"true":"false")">Editar</button>}
                                 @if(usuarios&&!protegido&&idNumero!=Model.ActorId&&Puede("ERP.USUARIOS.EDITAR")){
                                     <form class="seg-write d-inline" method="post" action="@(ruta+"/Estado")" data-confirm="@(activo?"¿Desactivar este usuario?":"¿Activar este usuario?")">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@id"/><input type="hidden" name="estado" value="@(activo?"false":"true")"/><button type="submit" class="btn btn-sm @(activo?"btn-light-danger":"btn-light-success")">@(activo?"Desactivar":"Activar")</button></form>
                                 }
@@ -149,6 +150,7 @@
                             <div class="col-md-6"><label class="form-label" for="seg-c-correo">Correo</label><input id="seg-c-correo" class="form-control form-control-solid" type="email" name="correo" maxlength="180"/></div>
                             <div class="col-md-6"><label class="form-label" for="seg-c-nombres">Nombres</label><input id="seg-c-nombres" class="form-control form-control-solid" name="nombres" maxlength="150" required/></div>
                             <div class="col-md-6"><label class="form-label" for="seg-c-apellidos">Apellidos</label><input id="seg-c-apellidos" class="form-control form-control-solid" name="apellidos" maxlength="150" required/></div>
+                            <div class="col-12"><label class="form-label required" for="seg-c-sesion">Tiempo máximo de inactividad</label><select id="seg-c-sesion" class="form-select form-select-solid" name="minutosInactividad" required><option value="60">1 hora</option><option value="90">1 hora y 30 minutos</option><option value="120">2 horas</option><option value="180">3 horas</option><option value="0">Ilimitado</option></select><div class="form-text">Ilimitado desactiva únicamente el cierre por inactividad. Evite dejar sesiones abiertas sin supervisión.</div></div>
                             <div class="col-md-6"><label class="form-label required" for="seg-c-clave">Contraseña inicial</label><input id="seg-c-clave" class="form-control form-control-solid" name="clave" type="password" autocomplete="new-password" minlength="12" maxlength="128" required/><div class="form-text">Entre 12 y 128 caracteres.</div></div>
                             <div class="col-md-6"><label class="form-label required" for="seg-c-clave-confirmacion">Confirmar contraseña</label><input id="seg-c-clave-confirmacion" class="form-control form-control-solid" name="confirmarClave" type="password" autocomplete="new-password" minlength="12" maxlength="128" required/></div>
                             <div class="col-12"><fieldset class="border rounded p-4"><legend class="fs-6 fw-bold float-none w-auto px-2">Activación y contraseña inicial</legend>
@@ -169,7 +171,7 @@
                                 @if(Model.RolesCreacion.Any(r=>string.Equals(V(r,"Codigo"),"ADMIN_ERP",StringComparison.OrdinalIgnoreCase))){
                                     <div id="seg-c-admin-aviso" class="alert alert-warning d-none mt-3 mb-0">
                                         <div class="fw-semibold mb-2">Asignación de Administrador ERP</div>
-                                        <p class="mb-2">Este rol concede todos los permisos asignados a ADMIN_ERP. La nueva cuenta quedará protegida. Solo se permite el alta activa con contraseña inicial definitiva, si la política interna lo permite. No se puede activar, editar, desactivar, desbloquear, restablecer ni retirar ADMIN_ERP desde el mantenedor actual.</p>
+                                        <p class="mb-2">Este rol concede todos los permisos asignados a ADMIN_ERP. La nueva cuenta quedará protegida. Solo se permite el alta activa con contraseña inicial definitiva, si la política interna lo permite. No se puede activar, editar su identidad, desactivar, desbloquear, restablecer ni retirar ADMIN_ERP desde el mantenedor actual. Solo se permite modificar su política de inactividad.</p>
                                         <label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="confirmarAdmin" value="true" disabled/><span class="form-check-label">Confirmo que autorizo el acceso administrativo de esta nueva cuenta.</span></label>
                                     </div>
                                 }
@@ -202,6 +204,20 @@
                             <div class="col-md-6"><label class="form-label" for="seg-e-nombres">Nombres</label><input id="seg-e-nombres" class="form-control form-control-solid" name="nombres" maxlength="150"/></div>
                             <div class="col-md-6"><label class="form-label" for="seg-e-apellidos">Apellidos</label><input id="seg-e-apellidos" class="form-control form-control-solid" name="apellidos" maxlength="150"/></div>
                             <div class="col-12"><label class="form-label" for="seg-e-correo">Correo</label><input id="seg-e-correo" class="form-control form-control-solid" name="correo" type="email" maxlength="180"/></div>
+                            <div class="col-12"><label class="form-label required" for="seg-e-sesion">Tiempo máximo de inactividad</label><select id="seg-e-sesion" class="form-select form-select-solid" name="minutosInactividad" required><option value="60">1 hora</option><option value="90">1 hora y 30 minutos</option><option value="120">2 horas</option><option value="180">3 horas</option><option value="0">Ilimitado</option></select><div class="form-text">Ilimitado desactiva únicamente el cierre por inactividad. Evite dejar sesiones abiertas sin supervisión.</div></div>
+                            <div class="col-12 alert alert-light-info d-none" id="seg-e-protegido">Administrador protegido: puede cambiar el tiempo de inactividad y, si es su propia cuenta, su contraseña.</div>
+                            @if(Puede("ERP.USUARIOS.RESETEAR_CLAVE")){
+                                <div class="col-12" id="seg-e-clave-bloque" data-actor="@Model.ActorId" data-login="@Url.Content("~/Acceso/Index")">
+                                    <div class="separator my-3"></div>
+                                    <div class="form-check form-check-custom form-check-solid"><input id="seg-e-cambiar-clave" class="form-check-input" type="checkbox" name="cambiarClave" value="true"/><label class="form-check-label fw-semibold" for="seg-e-cambiar-clave">Cambiar contraseña</label></div>
+                                    <div class="row g-4 mt-1 d-none" id="seg-e-clave-campos">
+                                        <div class="col-12 d-none" id="seg-e-actual-bloque"><label class="form-label required" for="seg-e-clave-actual">Contraseña actual</label><input id="seg-e-clave-actual" class="form-control form-control-solid" type="password" name="claveActual" autocomplete="current-password" maxlength="128" disabled/></div>
+                                        <div class="col-md-6"><label class="form-label required" for="seg-e-nueva-clave">Nueva contraseña</label><input id="seg-e-nueva-clave" class="form-control form-control-solid" type="password" name="nuevaClave" autocomplete="new-password" minlength="12" maxlength="128" disabled/></div>
+                                        <div class="col-md-6"><label class="form-label required" for="seg-e-confirmar-clave">Confirmar contraseña</label><input id="seg-e-confirmar-clave" class="form-control form-control-solid" type="password" name="confirmarNuevaClave" autocomplete="new-password" minlength="12" maxlength="128" disabled/></div>
+                                        <div class="col-12 form-text">Entre 12 y 128 caracteres. La nueva contraseña será definitiva y las sesiones anteriores perderán validez. No activa ni desbloquea la cuenta.</div>
+                                    </div>
+                                </div>
+                            }
                         }else{
                             <div class="col-md-8"><label class="form-label required" for="seg-e-nombre">Nombre</label><input id="seg-e-nombre" class="form-control form-control-solid" name="nombre" maxlength="120" required/></div>
                             <div class="col-md-4"><label class="form-label" for="seg-e-estado">Estado</label><select id="seg-e-estado" class="form-select form-select-solid" name="estado"><option value="true">Activo</option><option value="false">Inactivo</option></select></div>
@@ -334,6 +350,20 @@
         if(edit){
             try{const modal=root().querySelector(edit.classList.contains('seg-reset')?'#seg-resetear':'#seg-editar');const f=modal.querySelector('form');f.reset();f.querySelector('.seg-error')?.classList.add('d-none');
                 ['id','nombre','correo','nombres','apellidos','descripcion','estado'].forEach(k=>{if(f.elements.namedItem(k)&&edit.dataset[k]!==undefined)f.elements.namedItem(k).value=edit.dataset[k];});
+                const politica=f.elements.namedItem('minutosInactividad');
+                if(politica){
+                    politica.value=edit.dataset.minutosInactividad||'60';
+                    const protegido=edit.dataset.protegido==='true';
+                    ['correo','nombres','apellidos'].forEach(k=>{const x=f.elements.namedItem(k);if(x)x.disabled=protegido;});
+                    modal.querySelector('#seg-e-protegido')?.classList.toggle('d-none',!protegido);
+                    const bloque=f.querySelector('#seg-e-clave-bloque');
+                    if(bloque){
+                        bloque.dataset.propia=String(edit.dataset.id===bloque.dataset.actor);
+                        bloque.classList.toggle('d-none',protegido&&bloque.dataset.propia!=='true');
+                        const check=bloque.querySelector('#seg-e-cambiar-clave');check.checked=false;check.disabled=bloque.classList.contains('d-none');
+                        actualizarCambioClave(f);
+                    }
+                }
                 modal.querySelector('.seg-record').textContent=edit.dataset.usuario||edit.dataset.codigo||'';mostrarModal(modal);
             }catch(err){aviso(err.message,false);}return;
         }
@@ -426,6 +456,17 @@
         actualizarConteoAsignaciones(modal);
         actualizarEstadoPermisos(modal);
     });
+    function actualizarCambioClave(form){
+        const bloque=form?.querySelector('#seg-e-clave-bloque');if(!bloque)return;
+        const check=bloque.querySelector('#seg-e-cambiar-clave');const activo=check.checked&&!check.disabled;
+        const propia=bloque.dataset.propia==='true';
+        bloque.querySelector('#seg-e-clave-campos').classList.toggle('d-none',!activo);
+        bloque.querySelector('#seg-e-actual-bloque').classList.toggle('d-none',!propia);
+        bloque.querySelectorAll('input[type=password]').forEach(x=>{
+            const habilitado=activo&&(x.name!=='claveActual'||propia);x.disabled=!habilitado;x.required=habilitado;if(!habilitado)x.value='';
+        });
+    }
+    document.addEventListener('change',e=>{if(e.target.matches('#seg-root #seg-e-cambiar-clave'))actualizarCambioClave(e.target.form);});
     function actualizarConfirmacionAdmin(form){
         if(!form)return;
         const aviso=form.querySelector('#seg-c-admin-aviso');if(!aviso)return;
@@ -463,6 +504,9 @@
                     if(!f.querySelector('input[name=confirmarAdmin]:checked')){aviso('Confirma la autorización administrativa.',false,f);return;}
                 }
             }
+            if(f.querySelector('#seg-e-cambiar-clave:checked')){
+                if(f.elements.namedItem('nuevaClave').value!==f.elements.namedItem('confirmarNuevaClave').value){aviso('Las contraseñas no coinciden.',false,f);return;}
+            }
             const altaAdmin=!!f.querySelector('input[name=ids][data-admin-role=true]:checked');
             if(!await confirmar(altaAdmin?'¿Crear una nueva cuenta con el rol Administrador ERP y sus permisos?':(f.dataset.confirm||'¿Confirmas esta operación?'),modal))return;
             if(!f.isConnected)return;
@@ -473,6 +517,9 @@
             const res=await fetch(f.action,{method:'POST',body:data,credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest'}});
             if(res.redirected||!(res.headers.get('content-type')||'').includes('application/json'))throw new Error('No se pudo confirmar la operación. Revise la sesión y actualice antes de reintentar.');
             const json=await res.json();if(!res.ok||!json.ok)throw new Error(json.mensaje||'No se pudo guardar.');guardado=true;
+            if(json.requiereIngreso===true){
+                window.location.assign(f.querySelector('#seg-e-clave-bloque').dataset.login);return;
+            }
             const next=await traer(root().dataset.listUrl);
             if(root().querySelector('#seg-filtros').classList.contains('show')){next.querySelector('#seg-filtros').classList.add('show');next.querySelector('[data-bs-target="#seg-filtros"]').setAttribute('aria-expanded','true');}
             if(modal){delete modal.dataset.saving;await cerrarModal(modal);}
