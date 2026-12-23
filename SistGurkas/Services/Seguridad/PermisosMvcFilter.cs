@@ -68,6 +68,8 @@ public sealed class PermisosMvcFilter : IAsyncAuthorizationFilter
                 "Cancelar" => Operaciones("CANCELAR"),
                 _ => false
             },
+            "Postulantes" => Tiene(PermisosService.PostulantesSeleccion) && nombre == "Index",
+            "CoberturaSeleccion" => Tiene("RRHH.SELECCION.REQUERIMIENTOS.VER") && nombre == "Index",
             "NotificacionesSeleccion" => Tiene(PermisosService.NotificacionesSeleccion) && (nombre is "Estado" or "Listar" or "Leer"),
             _ => false
         };

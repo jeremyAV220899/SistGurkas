@@ -8,7 +8,9 @@
     var verPersonal = accesoMenu.Tiene("RRHH.LISTANEGRA.VER");
     var verOperaciones = accesoMenu.Tiene("OPERACIONES.REQUERIMIENTOS.VER");
     var verNotificaciones = accesoMenu.Tiene(SistGurkas.Services.Seguridad.PermisosService.NotificacionesSeleccion);
-    var verRRHH = verLlamadas || verMetas || verPersonal;
+    var verPostulantes = accesoMenu.Tiene(SistGurkas.Services.Seguridad.PermisosService.PostulantesSeleccion);
+    var verCoberturaSeleccion = accesoMenu.Tiene("RRHH.SELECCION.REQUERIMIENTOS.VER");
+    var verRRHH = verLlamadas || verMetas || verPersonal || verPostulantes || verCoberturaSeleccion;
 }
 <!DOCTYPE html>
 <html lang="es">
@@ -490,7 +492,8 @@
 
                                         var personalActivo = controllerRRHH == "ListaNegra";
 
-                                        var rrhhActivo = reclutamientoActivo || personalActivo;
+                                        var seleccionActiva = controllerRRHH == "Postulantes" || controllerRRHH == "CoberturaSeleccion";
+                                        var rrhhActivo = reclutamientoActivo || personalActivo || seleccionActiva;
                                     }
 
                                     <!-- ======== Recursos Humanos ======== -->
@@ -584,6 +587,38 @@
                                                 </div>
 
                                             </div>
+                                            }
+
+                                            <!-- ======== Selección ======== -->
+                                            @if (verPostulantes || verCoberturaSeleccion)
+                                            {
+                                                <div data-kt-menu-trigger="click" class="menu-item menu-accordion @(seleccionActiva ? "here show" : "")">
+                                                    <span class="menu-link">
+                                                        <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
+                                                        <span class="menu-title">Selección</span>
+                                                        <span class="menu-arrow"></span>
+                                                    </span>
+                                                    <div class="menu-sub menu-sub-accordion">
+                                                        @if (verPostulantes)
+                                                        {
+                                                            <div class="menu-item">
+                                                                <a class="menu-link @(controllerRRHH == "Postulantes" ? "active" : "")" asp-controller="Postulantes" asp-action="Index">
+                                                                    <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
+                                                                    <span class="menu-title">Lista de postulantes</span>
+                                                                </a>
+                                                            </div>
+                                                        }
+                                                        @if (verCoberturaSeleccion)
+                                                        {
+                                                            <div class="menu-item">
+                                                                <a class="menu-link @(controllerRRHH == "CoberturaSeleccion" ? "active" : "")" asp-controller="CoberturaSeleccion" asp-action="Index">
+                                                                    <span class="menu-bullet"><span class="bullet bullet-dot"></span></span>
+                                                                    <span class="menu-title">Requerimientos y cobertura</span>
+                                                                </a>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                </div>
                                             }
 
                                             <!-- ======== Personal ======== -->

@@ -1,0 +1,166 @@
+@using System.Linq
+@using System.Globalization
+@model SistGurkas.Models.RRHH.Seleccion.CoberturaSeleccionViewModel
+@{
+    ViewData["Title"] = "Requerimientos y cobertura";
+    var cultura = CultureInfo.GetCultureInfo("es-PE");
+    decimal pctGeneral = Model.Solicitados == 0 ? 0 : 100m * Model.Cubiertos / Model.Solicitados;
+    string Num(long n) => n.ToString("N0", cultura);
+    string Pct(decimal n) => n.ToString("0.#", CultureInfo.InvariantCulture);
+    string Texto(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
+}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+<style>
+    .sc-mapa-sede { height: 250px; isolation: isolate; z-index: 0; }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-5">
+    <div><h2 class="mb-1">Requerimientos y cobertura</h2><div class="text-muted">Solicitudes enviadas por Operaciones · Solo consulta</div></div>
+    <a asp-controller="CoberturaSeleccion" asp-action="Index" asp-route-buscar="@Model.Buscar" asp-route-cobertura="@Model.Cobertura" class="btn btn-light-primary"><i class="ki-outline ki-arrows-circle fs-3"></i> Actualizar</a>
+</div>
+<div class="row g-4 mb-5">
+    @foreach(var item in new[]{("Requerimientos",Model.Total,"primary"),("Personal solicitado",Model.Solicitados,"info"),("Vacantes cubiertas",Model.Cubiertos,"success"),("Vacantes faltantes",Model.Faltantes,"danger")})
+    {
+        <div class="col-6 col-xl-3"><div class="card h-100"><div class="card-body p-5"><div class="text-muted fs-7">@item.Item1</div><div class="fs-2hx fw-bold text-@item.Item3 mt-1">@Num(item.Item2)</div></div></div></div>
+    }
+</div>
+<div class="card mb-5"><div class="card-body p-5">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"><div><h4 class="mb-1">Cobertura general</h4><div class="text-muted fs-7">@Num(Model.Cubiertos) de @Num(Model.Solicitados) vacantes · @Num(Model.Completados) requerimientos completados</div></div><span class="fs-2 fw-bold text-success">@pctGeneral.ToString("0.#",cultura)%</span></div>
+    <div class="progress h-12px" role="progressbar" aria-label="Cobertura general" aria-valuenow="@Pct(pctGeneral)" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success" style="width:@(Pct(pctGeneral))%"></div></div>
+    <div class="text-muted fs-8 mt-3">Solo incorporaciones confirmadas en SQL Server. Indicadores según los filtros aplicados.</div>
+</div></div>
+<div class="card mb-5"><div class="card-body p-5">
+    <form asp-controller="CoberturaSeleccion" asp-action="Index" method="get" class="row g-3 align-items-end">
+        <div class="col-lg-7"><label for="scBuscar" class="form-label">Buscar requerimiento</label><input id="scBuscar" name="buscar" value="@Model.Buscar" maxlength="150" class="form-control form-control-solid" placeholder="Código, empresa, unidad, sede o puesto" /></div>
+        <div class="col-lg-3"><label for="scCobertura" class="form-label">Cobertura</label><select id="scCobertura" name="cobertura" class="form-select form-select-solid"><option value="" selected="@(Model.Cobertura=="")">Todos</option><option value="Pendientes" selected="@(Model.Cobertura=="Pendientes")">Por completar</option><option value="Completados" selected="@(Model.Cobertura=="Completados")">Completados</option></select></div>
+        <div class="col-lg-2 d-flex gap-2"><a asp-controller="CoberturaSeleccion" asp-action="Index" class="btn btn-light flex-fill">Limpiar</a><button class="btn btn-primary flex-fill" type="submit">Buscar</button></div>
+    </form>
+</div></div>
+<div class="card"><div class="card-body p-5">
+    <div class="d-flex justify-content-between align-items-center mb-4"><h4 class="mb-0">Listado de requerimientos</h4><span class="text-muted fs-7">@Num(Model.Total) registros</span></div>
+    <div class="table-responsive"><table class="table table-row-dashed align-middle gy-4"><thead><tr class="text-muted fw-bold"><th>Requerimiento</th><th>Empresa / Unidad / Sede</th><th>Puestos solicitados</th><th>Fecha requerida</th><th>Prioridad</th><th style="min-width:155px">Cobertura</th><th>Estado</th><th class="text-end">Acción</th></tr></thead><tbody>
+    @foreach(var r in Model.Filas)
+    {
+        var s = r.Ficha.SedeRegistrada;
+        var completo = r.Faltantes == 0;
+        var prioridadCss = r.Prioridad == "Urgente" ? "badge bg-danger text-white" : r.Prioridad == "Alta" ? "badge badge-light-danger" : "badge badge-light-primary";
+        <tr>
+            <td><div class="fw-bold text-gray-800">@r.Codigo</div><div class="fs-8 text-muted">Enviado @r.FechaEnvio.ToString("dd/MM/yyyy")</div></td>
+            <td><div class="fw-semibold">@Texto(s?.Empresa)</div><div class="text-muted fs-7">@Texto(s?.Unidad) · @Texto(s?.Sede)</div></td>
+            <td>@foreach(var d in r.Ficha.Datos.Detalles){<div>@Texto(r.Ficha.PuestosRegistrados.FirstOrDefault(x=>x.Id==d.PuestoId)?.Nombre) <span class="text-muted">× @d.Cantidad</span></div>}</td>
+            <td>@r.FechaRequerida.ToString("dd/MM/yyyy")</td><td><span class="@prioridadCss">@r.Prioridad</span></td>
+            <td><div class="d-flex justify-content-between fw-semibold gap-2"><span>@Num(r.Cubiertos) / @Num(r.Solicitados)</span><span class="text-success">@r.Porcentaje.ToString("0.#",cultura)%</span></div><div class="progress h-8px mt-2" role="progressbar" aria-label="Cobertura" aria-valuenow="@Pct(r.Porcentaje)" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success" style="width:@(Pct(r.Porcentaje))%"></div></div><div class="text-muted fs-8 mt-1">@Num(r.Faltantes) faltantes</div></td>
+            <td><span class="badge @(completo ? "badge-light-success" : "badge-light-warning")">@(completo ? "Completado" : "Por completar")</span></td>
+            <td class="text-end"><button type="button" class="btn btn-sm btn-icon btn-light-primary" data-bs-toggle="modal" data-bs-target="#scDetalle-@r.Id" title="Ver detalle" aria-label="Ver detalle @r.Codigo"><i class="ki-outline ki-eye fs-3"></i></button></td>
+        </tr>
+    }
+    @if(Model.Filas.Count==0){<tr><td colspan="8" class="text-center text-muted py-10">No hay requerimientos enviados que coincidan con los filtros.</td></tr>}
+    </tbody></table></div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4"><span class="text-muted fs-7">Página @Model.Pagina de @Model.Paginas · 25 registros por página</span><div class="d-flex gap-2">
+        @if(Model.Pagina>1){<a asp-controller="CoberturaSeleccion" asp-action="Index" asp-route-buscar="@Model.Buscar" asp-route-cobertura="@Model.Cobertura" asp-route-pagina="@(Model.Pagina-1)" class="btn btn-sm btn-light">Anterior</a>}else{<button class="btn btn-sm btn-light" type="button" disabled>Anterior</button>}
+        @if(Model.Pagina<Model.Paginas){<a asp-controller="CoberturaSeleccion" asp-action="Index" asp-route-buscar="@Model.Buscar" asp-route-cobertura="@Model.Cobertura" asp-route-pagina="@(Model.Pagina+1)" class="btn btn-sm btn-light">Siguiente</a>}else{<button class="btn btn-sm btn-light" type="button" disabled>Siguiente</button>}
+    </div></div>
+</div></div>
+@foreach(var r in Model.Filas)
+{
+    var s=r.Ficha.SedeRegistrada; var d=r.Ficha.Datos;
+    <div class="modal fade" id="scDetalle-@r.Id" tabindex="-1" aria-labelledby="scTitulo-@r.Id" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+            <div class="modal-header"><div><h3 class="modal-title" id="scTitulo-@r.Id">@r.Codigo</h3><div class="text-muted fs-7 mt-1">Detalle del requerimiento de Operaciones</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+            <div class="modal-body p-5">
+                <div class="row g-3 mb-4">
+                    @foreach(var k in new[]{("Solicitados",r.Solicitados,"primary"),("Cubiertos",r.Cubiertos,"success"),("Faltantes",r.Faltantes,"danger")}){<div class="col-4"><div class="border rounded p-3"><div class="text-muted fs-7">@k.Item1</div><div class="fs-2 fw-bold text-@k.Item3">@Num(k.Item2)</div></div></div>}
+                </div>
+                <div class="progress h-10px mb-2" role="progressbar" aria-label="Cobertura del requerimiento" aria-valuenow="@Pct(r.Porcentaje)" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success" style="width:@(Pct(r.Porcentaje))%"></div></div><div class="text-muted fs-7 mb-5">@r.Porcentaje.ToString("0.#",cultura)% completado</div>
+                <div class="border rounded p-4 mb-4"><h5 class="mb-3">Datos de la solicitud</h5>
+                    <div class="row g-4 align-items-start">
+                    <div class="col-12 col-lg-7"><div class="row g-3">
+                    @foreach(var campo in new[]{("Empresa",s?.Empresa),("Unidad",s?.Unidad),("Sede",s?.Sede),("Dirección",s?.Direccion),("Fecha requerida",r.FechaRequerida.ToString("dd/MM/yyyy")),("Fecha de envío",r.FechaEnvio.ToString("dd/MM/yyyy HH:mm")),("Prioridad",r.Prioridad),("Motivo",d.Motivo)}){<div class="col-12 col-md-6"><div class="text-muted fs-7">@campo.Item1</div><div class="fw-semibold text-break">@Texto(campo.Item2)</div></div>}
+                    <div class="col-12"><div class="text-muted fs-7">Observaciones</div><div class="text-break" style="white-space:pre-wrap">@Texto(d.Observaciones)</div></div>
+                    </div></div>
+                    <div class="col-12 col-lg-5">
+                        <div class="border rounded bg-light p-3 sc-ubicacion" data-lat="@(s?.Lat?.ToString("R", CultureInfo.InvariantCulture) ?? "")" data-lng="@(s?.Lng?.ToString("R", CultureInfo.InvariantCulture) ?? "")" data-sede="@(s?.Sede ?? "")">
+                            <div class="fw-bold mb-2"><i class="ki-outline ki-geolocation fs-2 text-primary me-1"></i> Ubicación del servicio</div>
+                            <div class="sc-mapa-sede w-100 rounded border d-none" role="region" aria-label="Mapa de la sede del requerimiento"></div>
+                            <div class="text-muted fs-8 mt-2 sc-mapa-nota" aria-live="polite"></div>
+                            <a class="btn btn-sm btn-light-primary mt-2 sc-mapa-link d-none" target="_blank" rel="noopener noreferrer">Ampliar en Google Maps <i class="ki-outline ki-exit-right-corner fs-5"></i></a>
+                        </div>
+                    </div>
+                    </div>
+                </div>
+                <h5 class="mb-3">Perfil y puestos solicitados</h5>
+                @foreach(var puesto in d.Detalles)
+                {
+                    var catalogo=r.Ficha.PuestosRegistrados.FirstOrDefault(x=>x.Id==puesto.PuestoId);
+                    <div class="border rounded p-4 mb-3"><div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div><div class="fw-bold">@Texto(catalogo?.Nombre)</div><span class="text-muted fs-7">@Texto(catalogo?.Area)</span></div><span class="badge badge-light-primary">@puesto.Cantidad vacantes</span></div><div class="row g-3">
+                        @foreach(var campo in new[]{("Experiencia mínima",puesto.ExperienciaMeses+" meses"),("Curso SUCAMEC",puesto.Sucamec),("Licencia L4",puesto.Licencia),("Instrucción",puesto.Instruccion),("Turno",puesto.Turno),("Horas",puesto.Horas.ToString()),("Régimen",puesto.Regimen)}){<div class="col-6 col-lg-3"><div class="text-muted fs-7">@campo.Item1</div><div class="fw-semibold text-break">@Texto(campo.Item2)</div></div>}
+                        <div class="col-12"><div class="text-muted fs-7">Requisitos adicionales</div><div class="text-break" style="white-space:pre-wrap">@Texto(puesto.Requisitos)</div></div>
+                    </div></div>
+                }
+            </div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button></div>
+        </div></div>
+    </div>
+}
+
+<script src="https://unpkg.com/leaflet@@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script>
+(function () {
+    'use strict';
+    document.querySelectorAll('.sc-ubicacion').forEach(function (panel) {
+        const modal = panel.closest('.modal');
+        const cont = panel.querySelector('.sc-mapa-sede');
+        const nota = panel.querySelector('.sc-mapa-nota');
+        const link = panel.querySelector('.sc-mapa-link');
+        let mapa = null;
+        function limpiar() {
+            if (mapa) { mapa.remove(); mapa = null; }
+            cont.classList.add('d-none');
+        }
+        function mostrar() {
+            limpiar();
+            link.classList.add('d-none');
+            link.removeAttribute('href');
+            nota.textContent = '';
+            const latTexto = panel.dataset.lat || '';
+            const lngTexto = panel.dataset.lng || '';
+            const lat = Number(latTexto), lng = Number(lngTexto);
+            if (!latTexto.trim() || !lngTexto.trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) {
+                nota.textContent = 'La sede no tiene coordenadas válidas en la ficha registrada.';
+                return;
+            }
+            link.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${lat},${lng}`);
+            link.classList.remove('d-none');
+            if (!window.L) {
+                nota.textContent = 'No se pudo cargar el mapa. Puedes abrir la ubicación en Google Maps.';
+                return;
+            }
+            try {
+                cont.classList.remove('d-none');
+                mapa = L.map(cont, { scrollWheelZoom: false });
+                mapa.setView([lat, lng], 16);
+                const capa = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+                    referrerPolicy: 'strict-origin-when-cross-origin'
+                });
+                capa.on('tileerror', function () { nota.textContent = 'No se pudieron cargar algunas imágenes del mapa. Verifica tu conexión.'; });
+                capa.on('load', function () {
+                    if (!capa.getContainer()?.querySelector('img:not(.leaflet-tile-loaded)')) nota.textContent = '';
+                });
+                capa.addTo(mapa);
+                const nombre = document.createElement('span');
+                nombre.textContent = panel.dataset.sede || 'Ubicación de la sede';
+                L.marker([lat, lng]).addTo(mapa).bindPopup(nombre);
+                mapa.invalidateSize({ pan: false });
+                mapa.panTo([lat, lng], { animate: false });
+            } catch (e) {
+                limpiar();
+                nota.textContent = 'No se pudo mostrar el mapa. Puedes abrir la ubicación en Google Maps.';
+            }
+        }
+        if (modal) {
+            modal.addEventListener('shown.bs.modal', mostrar);
+            modal.addEventListener('hidden.bs.modal', limpiar);
+        }
+    });
+})();
+</script>

@@ -17,6 +17,7 @@ public static class PermisosService
     // Una consulta por petición para el filtro MVC y el menú. No usa roles antiguos de cookie.
     private static readonly object ClaveAcceso = new object();
     public const string NotificacionesSeleccion = "RRHH.SELECCION.NOTIFICACIONES.VER";
+    public const string PostulantesSeleccion = "RRHH.SELECCION.POSTULANTES.VER";
 
     public static async Task<AccesoPermisos> LeerAccesoAsync(HttpContext contexto, IConfiguration config, ILogger logger)
     {
