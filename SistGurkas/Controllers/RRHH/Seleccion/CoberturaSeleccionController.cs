@@ -24,15 +24,18 @@ public sealed class CoberturaSeleccionController : Controller
     public CoberturaSeleccionController(IConfiguration config, ILogger<CoberturaSeleccionController> logger)
     { this.config=config; this.logger=logger; }
     [HttpGet("")]
-    public async Task<IActionResult> Index(CancellationToken ct, string? buscar=null, string? cobertura=null, int pagina=1)
+    public async Task<IActionResult> Index(CancellationToken ct, string? buscar=null, string? cobertura=null, int pagina=1, bool comparar=false)
     {
         var acceso=await PermisosService.LeerAccesoAsync(HttpContext,config,logger);
         if(acceso.ErrorConsulta) return StatusCode(503);
         if(!acceso.Tiene("RRHH.SELECCION.REQUERIMIENTOS.VER")) return StatusCode(403);
+        if(comparar && !acceso.Tiene(PermisosService.PostulantesSeleccion)) return StatusCode(403);
         var usuario=User.Identity?.Name;
         if(string.IsNullOrWhiteSpace(usuario) || usuario.Length>80 || !int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id) || id<=0) return StatusCode(403);
         buscar=buscar?.Trim() ?? ""; cobertura=cobertura?.Trim() ?? "";
         if(!ModelState.IsValid || buscar.Length>150 || pagina<1 || (cobertura!="" && cobertura!="Pendientes" && cobertura!="Completados")) return BadRequest("Filtros inválidos.");
+        // Comparación: consulta del mismo SP, exclusivamente vacantes por completar.
+        if(comparar) cobertura="Pendientes";
         var vm=new CoberturaSeleccionViewModel { Buscar=buscar,Cobertura=cobertura };
         try
         {
@@ -54,6 +57,7 @@ public sealed class CoberturaSeleccionController : Controller
                 if(ficha.Datos==null || ficha.SedeRegistrada==null || ficha.Datos.Detalles==null || ficha.PuestosRegistrados==null) throw new InvalidOperationException("Ficha incompleta.");
                 vm.Filas.Add(new CoberturaSeleccionFila { Id=r.GetInt64(0),Codigo=r.GetString(1),FechaEnvio=r.GetDateTime(2),FechaRequerida=r.GetDateTime(3),Prioridad=r.GetString(4),Solicitados=r.GetInt64(5),Cubiertos=r.GetInt64(6),Ficha=ficha });
             }
+            if(comparar) return PartialView("~/Views/RRHH/Seleccion/Postulantes/_RequerimientosComparacion.cshtml",vm);
             return View("~/Views/RRHH/Seleccion/CoberturaSeleccion/Index.cshtml",vm);
         }
         catch(SqlException ex) when(ex.Number==51931) { return StatusCode(403); }

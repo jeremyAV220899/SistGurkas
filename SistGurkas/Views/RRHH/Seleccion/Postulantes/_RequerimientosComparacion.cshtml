@@ -1,0 +1,129 @@
+@using System.Linq
+@using System.Globalization
+@model SistGurkas.Models.RRHH.Seleccion.CoberturaSeleccionViewModel
+@{
+    var cultura = CultureInfo.GetCultureInfo("es-PE");
+    string Num(long n) => n.ToString("N0", cultura);
+    string Pct(decimal n) => n.ToString("0.#", CultureInfo.InvariantCulture);
+    string Texto(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
+    var filas = Model.Filas.Where(r => r.Faltantes > 0).ToList();
+}
+<div class="sv6-resultados" data-pagina="@Model.Pagina" data-paginas="@Model.Paginas" data-total="@Model.Total">
+    <label class="form-label d-block">Requerimiento
+        <select class="form-select form-select-solid mt-1 sv6-selector" aria-label="Seleccionar requerimiento" disabled="@(filas.Count==0)">
+            <option value="">Seleccione un requerimiento</option>
+            @foreach(var r in filas)
+            {
+                <option value="@r.Id">@Texto(r.Ficha.SedeRegistrada?.Unidad) — @r.Codigo</option>
+            }
+        </select>
+    </label>
+    @if(filas.Count==0){<div class="text-muted fs-7 mt-3">No hay requerimientos pendientes con vacantes disponibles.</div>}
+    @foreach(var r in filas)
+    {
+        var s=r.Ficha.SedeRegistrada; var d=r.Ficha.Datos;
+        <template class="sv6-ficha" data-id="@r.Id">
+            <div class="mb-3"><div class="fw-bold fs-4 text-gray-900 text-break">@Texto(s?.Unidad)</div><div class="text-primary fw-semibold">@r.Codigo</div></div>
+                <section class="border rounded p-3 p-xl-4 mb-4 sv8-resumen" aria-label="Compatibilidad del perfil">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <h5 class="mb-0"><i class="ki-outline ki-clipboard fs-2 text-primary me-1" aria-hidden="true"></i> Compatibilidad del perfil</h5>
+                        <button type="button" class="btn btn-sm btn-light-primary sv8-ver-detalle" aria-haspopup="dialog">Ver detalle</button>
+                    </div>
+                    <div class="sv8-porcentajes" aria-live="polite">Sin evaluar</div>
+                    <div class="text-muted fs-8 mt-2">Indicador referencial de criterios revisados. No determina la aptitud del postulante.</div>
+                    <div class="sv8-dialogo-error text-danger fs-7" role="status"></div>
+                </section>
+                <dialog class="sv8-dialogo sv8-revision" aria-label="Detalle de compatibilidad" aria-modal="true">
+                    <div class="sv8-dialogo-header d-flex align-items-start justify-content-between gap-3 border-bottom p-4">
+                        <div><h4 class="sv8-dialogo-titulo mb-1">Detalle de compatibilidad</h4><div class="text-muted fs-7 text-break">@Texto(s?.Unidad) — @r.Codigo</div></div>
+                        <button type="button" class="btn-close sv8-cerrar-detalle" aria-label="Cerrar detalle" autofocus></button>
+                    </div>
+                    <div class="sv8-dialogo-body p-4">
+                        <div class="text-muted fs-7 mb-3">Selección valida cada criterio. El porcentaje se calcula como Cumple / (Cumple + No cumple), por puesto. Por verificar y No aplica no se cuentan. No es una aprobación ni un rechazo automático; verifica los requisitos y documentos.</div>
+                    @if (!d.Detalles.Any())
+                    {
+                        <div class="text-muted fs-7">No hay puestos registrados para comparar.</div>
+                    }
+                    @foreach (var puestoRevision in d.Detalles)
+                    {
+                        var catRevision = r.Ficha.PuestosRegistrados.FirstOrDefault(x => x.Id == puestoRevision.PuestoId);
+                        var criterios = new[] {
+                            (Nombre: "Puesto", Campo: "puesto", Requerido: Texto(catRevision?.Nombre)),
+                            (Nombre: "Experiencia", Campo: "experiencia", Requerido: puestoRevision.ExperienciaMeses + " meses (mínimo)"),
+                            (Nombre: "Curso SUCAMEC", Campo: "sucamec", Requerido: Texto(puestoRevision.Sucamec)),
+                            (Nombre: "Licencia L4", Campo: "licencia", Requerido: Texto(puestoRevision.Licencia)),
+                            (Nombre: "Instrucción", Campo: "instruccion", Requerido: Texto(puestoRevision.Instruccion)),
+                            (Nombre: "Disponibilidad", Campo: "disponibilidad", Requerido: r.FechaRequerida.ToString("dd/MM/yyyy")),
+                            (Nombre: "Jornada", Campo: "jornada", Requerido: Texto(puestoRevision.Turno) + " / " + puestoRevision.Horas.ToString() + " h / " + Texto(puestoRevision.Regimen)),
+                            (Nombre: "Requisitos adicionales", Campo: "adicionales", Requerido: Texto(puestoRevision.Requisitos))
+                        };
+                        <div class="border rounded p-2 p-xl-3 mb-3 sv8-puesto-revision" data-nombre="@Texto(catRevision?.Nombre)">
+                            <div class="fw-bold text-break mb-1">@Texto(catRevision?.Nombre)</div>
+                            <div class="text-muted fs-7 mb-2">@Texto(catRevision?.Area) · @puestoRevision.Cantidad vacantes solicitadas</div>
+                            <div class="text-muted fs-7 mb-2 sv8-puesto-estado" aria-live="polite">Sin evaluar</div>
+                            <div class="table-responsive">
+                                <table class="table table-row-dashed align-middle fs-7 mb-0" aria-label="Comparación de requisitos del puesto">
+                                    <thead><tr class="text-muted fw-semibold"><th scope="col" style="width:25%">Criterio</th><th scope="col" style="width:37.5%">Postulante</th><th scope="col" style="width:37.5%">Requerimiento</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var criterio in criterios)
+                                        {
+                                            var obligatorio = (criterio.Campo == "sucamec" && string.Equals(criterio.Requerido.Trim(), "Vigente obligatorio", System.StringComparison.OrdinalIgnoreCase))
+                                                || (criterio.Campo == "licencia" && string.Equals(criterio.Requerido.Trim(), "Obligatoria", System.StringComparison.OrdinalIgnoreCase));
+                                            <tr>
+                                                <th scope="row" class="fw-semibold">@criterio.Nombre @if (obligatorio) { <span class="text-muted d-block fs-8">Obligatorio</span> }</th>
+                                                <td class="text-break" style="white-space:pre-wrap" data-sv8-campo="@criterio.Campo">Sin dato registrado</td>
+                                                <td class="text-break" style="white-space:pre-wrap">@criterio.Requerido</td>
+                                            </tr>
+                                            <tr><td colspan="3" class="pt-0 pb-3">
+                                                <label class="d-flex flex-wrap gap-2 align-items-center">
+                                                    <span class="text-muted">Validación de Selección</span>
+                                                    <select class="form-select form-select-sm form-select-solid sv8-estado-revision flex-grow-1 w-auto" aria-label="@(Texto(catRevision?.Nombre) + ": " + criterio.Nombre)" data-criterio="@criterio.Nombre" data-obligatorio="@(obligatorio ? "1" : "0")">
+                                                        <option value="pendiente">Por verificar</option>
+                                                        <option value="cumple">Cumple</option>
+                                                        <option value="no-cumple">No cumple</option>
+                                                        @if (!obligatorio) { <option value="no-aplica">No aplica</option> }
+                                                    </select>
+                                                </label>
+                                            </td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                        <div class="text-muted fs-8">Las marcas son temporales. Se conservan al cerrar este detalle, pero se reinician al cambiar de requerimiento o cerrar la ficha del postulante. No se guardan en SQL.</div>
+                    </div>
+                    <div class="sv8-dialogo-footer border-top p-3 d-flex justify-content-end"><button type="button" class="btn btn-sm btn-light-primary sv8-cerrar-detalle">Cerrar detalle</button></div>
+                </dialog>
+                <div class="row g-3 mb-4">
+                    @foreach(var k in new[]{("Solicitados",r.Solicitados,"primary"),("Cubiertos",r.Cubiertos,"success"),("Faltantes",r.Faltantes,"danger")}){<div class="col-4"><div class="border rounded p-3"><div class="text-muted fs-7">@k.Item1</div><div class="fs-2 fw-bold text-@k.Item3">@Num(k.Item2)</div></div></div>}
+                </div>
+                <div class="progress h-10px mb-2" role="progressbar" aria-label="Cobertura del requerimiento" aria-valuenow="@Pct(r.Porcentaje)" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success" style="width:@(Pct(r.Porcentaje))%"></div></div><div class="text-muted fs-7 mb-5">@r.Porcentaje.ToString("0.#",cultura)% completado</div>
+                <div class="border rounded p-4 mb-4"><h5 class="mb-3">Datos de la solicitud</h5>
+                    <div class="row g-4 align-items-start">
+                    <div class="col-12"><div class="row g-3">
+                    @foreach(var campo in new[]{("Empresa",s?.Empresa),("Unidad",s?.Unidad),("Sede",s?.Sede),("Dirección",s?.Direccion),("Fecha requerida",r.FechaRequerida.ToString("dd/MM/yyyy")),("Fecha de envío",r.FechaEnvio.ToString("dd/MM/yyyy HH:mm")),("Prioridad",r.Prioridad),("Motivo",d.Motivo)}){<div class="col-12 col-sm-6"><div class="text-muted fs-7">@campo.Item1</div><div class="fw-semibold text-break">@Texto(campo.Item2)</div></div>}
+                    <div class="col-12"><div class="text-muted fs-7">Observaciones</div><div class="text-break" style="white-space:pre-wrap">@Texto(d.Observaciones)</div></div>
+                    </div></div>
+                    <div class="col-12">
+                        <div class="border rounded bg-light p-3 sv6-ubicacion" data-lat="@(s?.Lat?.ToString("R", CultureInfo.InvariantCulture) ?? "")" data-lng="@(s?.Lng?.ToString("R", CultureInfo.InvariantCulture) ?? "")" data-sede="@(s?.Sede ?? "")">
+                            <div class="fw-bold mb-2"><i class="ki-outline ki-geolocation fs-2 text-primary me-1"></i> Ubicación del servicio</div>
+                            <div class="sv6-mapa-sede w-100 rounded border d-none" role="region" aria-label="Mapa de la sede del requerimiento"></div>
+                            <div class="text-muted fs-8 mt-2 sv6-mapa-nota" aria-live="polite"></div>
+                            <a class="btn btn-sm btn-light-primary mt-2 sv6-mapa-link d-none" target="_blank" rel="noopener noreferrer">Ampliar en Google Maps <i class="ki-outline ki-exit-right-corner fs-5"></i></a>
+                        </div>
+                    </div>
+                    </div>
+                </div>
+                <h5 class="mb-3">Perfil y puestos solicitados</h5>
+                @foreach(var puesto in d.Detalles)
+                {
+                    var catalogo=r.Ficha.PuestosRegistrados.FirstOrDefault(x=>x.Id==puesto.PuestoId);
+                    <div class="border rounded p-4 mb-3"><div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div><div class="fw-bold">@Texto(catalogo?.Nombre)</div><span class="text-muted fs-7">@Texto(catalogo?.Area)</span></div><span class="badge badge-light-primary">@puesto.Cantidad vacantes</span></div><div class="row g-3">
+                        @foreach(var campo in new[]{("Experiencia mínima",puesto.ExperienciaMeses+" meses"),("Curso SUCAMEC",puesto.Sucamec),("Licencia L4",puesto.Licencia),("Instrucción",puesto.Instruccion),("Turno",puesto.Turno),("Horas",puesto.Horas.ToString()),("Régimen",puesto.Regimen)}){<div class="col-6"><div class="text-muted fs-7">@campo.Item1</div><div class="fw-semibold text-break">@Texto(campo.Item2)</div></div>}
+                        <div class="col-12"><div class="text-muted fs-7">Requisitos adicionales</div><div class="text-break" style="white-space:pre-wrap">@Texto(puesto.Requisitos)</div></div>
+                    </div></div>
+                }
+        </template>
+    }
+</div>
