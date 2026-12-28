@@ -13,7 +13,17 @@
 </div>
 <form method="post" action="@Url.Action("Index", "Postulantes")" autocomplete="off">
     @Html.AntiForgeryToken()
-    <div class="card mb-5"><div class="card-body">
+    <details class="card mb-5 sel-v10-filtros">
+        <summary class="sel-v10-filtros-titulo fw-bold text-gray-900">
+            <span class="sel-v10-filtros-icono bg-light-primary text-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16l-6 7v6l-4 2v-8Z"/></svg></span>
+            <span>Búsqueda y filtros</span>
+            @if (!string.IsNullOrWhiteSpace(Model.Filtro.Buscar) || !string.IsNullOrWhiteSpace(Model.Filtro.Modalidad) || Model.Filtro.Reclutador.HasValue || Model.Filtro.Puesto.HasValue || Model.Filtro.Empresa.HasValue || Model.Filtro.Desde.HasValue || Model.Filtro.Hasta.HasValue)
+            {
+                <span class="badge badge-light-primary sel-v10-filtros-activos">Filtros aplicados</span>
+            }
+            <svg class="sel-v10-filtros-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="card-body sel-v10-filtros-contenido">
         <div class="row g-3 align-items-end">
             <div class="col-12 col-lg-6"><label class="form-label" for="selBuscar">Buscar postulante</label><input id="selBuscar" name="Buscar" maxlength="150" value="@Model.Filtro.Buscar" class="form-control form-control-solid" placeholder="Nombre, documento o celular" /></div>
             <div class="col-6 col-lg-3"><label class="form-label" for="selModalidad">Modalidad</label><select id="selModalidad" name="Modalidad" class="form-select form-select-solid"><option value="">Todas</option><option selected="@(Model.Filtro.Modalidad=="Presencial")">Presencial</option><option selected="@(Model.Filtro.Modalidad=="Virtual")">Virtual</option></select></div>
@@ -25,7 +35,8 @@
             <div class="col-12 d-flex justify-content-end gap-2"><a href="@Url.Action("Index", "Postulantes")" class="btn btn-light">Limpiar</a><button type="submit" name="Pagina" value="1" class="btn btn-primary">Buscar</button></div>
         </div>
         <div class="text-muted fs-7 mt-3">Indicadores según los filtros aplicados. Las entrevistas no registran hora en esta versión.</div>
-    </div></div>
+        </div>
+    </details>
     <div class="card"><div class="card-body">
         <div class="table-responsive"><table class="table align-middle table-row-dashed fs-6 gy-4">
             <thead><tr class="text-muted fw-bold"><th>Postulante</th><th>Puesto</th><th>Fecha de entrevista</th><th>Modalidad / Empresa</th><th>Reclutador</th><th>Estado</th><th class="text-end">Acción</th></tr></thead>
@@ -46,6 +57,23 @@
 </form>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
 <style>
+    /* V10: desplegable exclusivo de búsqueda y filtros del listado. */
+    .sel-v10-filtros > .sel-v10-filtros-titulo { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; list-style: none; cursor: pointer; padding: 1rem 1.5rem; border-radius: .75rem; }
+    .sel-v10-filtros > .sel-v10-filtros-titulo::-webkit-details-marker { display: none; }
+    .sel-v10-filtros > .sel-v10-filtros-titulo::marker { content: ""; }
+    .sel-v10-filtros > .sel-v10-filtros-titulo:focus-visible { outline: 2px solid var(--bs-primary, #3699ff); outline-offset: -3px; }
+    .sel-v10-filtros > .sel-v10-filtros-titulo:hover { background-color: var(--bs-gray-100, #f9f9f9); }
+    .sel-v10-filtros-icono { display: inline-flex; flex: 0 0 32px; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: .5rem; }
+    .sel-v10-filtros-icono svg { width: 18px; height: 18px; }
+    .sel-v10-filtros-flecha { width: 18px; height: 18px; flex: 0 0 18px; margin-left: auto; color: var(--bs-gray-600, #7e8299); transition: transform .2s ease; }
+    .sel-v10-filtros[open] > .sel-v10-filtros-titulo .sel-v10-filtros-flecha { transform: rotate(180deg); }
+    .sel-v10-filtros > .sel-v10-filtros-contenido { border-top: 1px solid var(--bs-gray-200, #e4e6ef); }
+    .sel-v10-filtros[open] > .sel-v10-filtros-contenido { animation: sel-v10-filtros-apertura .18s ease-out; }
+    @@keyframes sel-v10-filtros-apertura { from { opacity: .35; } to { opacity: 1; } }
+    @@media (prefers-reduced-motion: reduce) {
+        .sel-v10-filtros-flecha { transition: none; }
+        .sel-v10-filtros[open] > .sel-v10-filtros-contenido { animation: none; }
+    }
     /* Estilos exclusivos del modal de Selección; no afectan al listado ni al Layout. */
     .sel-ficha .modal-dialog { max-width: 1360px; }
     .sel-ficha .sv6-mapa-sede { height: 250px; isolation: isolate; z-index: 0; }
@@ -55,6 +83,23 @@
     .sel-ficha .modal-body { min-height: 0; overflow-y: auto; background: var(--bs-gray-100, #f9f9f9); }
     .sel-ficha .sel-panel { background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-gray-200, #e4e6ef); border-radius: .75rem; padding: 1rem; }
     .sel-ficha .sel-panel-title { display: flex; align-items: center; gap: .6rem; margin: 0 0 .75rem; padding-bottom: .65rem; border-bottom: 1px solid var(--bs-gray-200, #e4e6ef); }
+    /* V9: secciones desplegables nativas, solo en la columna del postulante. */
+    .sel-ficha .sel-panel.sel-v9-desplegable { padding: 0; }
+    .sel-ficha .sel-v9-desplegable > .sel-panel-title { display: flex; list-style: none; cursor: pointer; margin: 0; padding: 1rem; border: 0; border-radius: .75rem; }
+    .sel-ficha .sel-v9-desplegable > .sel-panel-title::-webkit-details-marker { display: none; }
+    .sel-ficha .sel-v9-desplegable > .sel-panel-title::marker { content: ""; }
+    .sel-ficha .sel-v9-desplegable > .sel-panel-title:focus-visible { outline: 2px solid var(--bs-primary, #3699ff); outline-offset: -3px; }
+    .sel-ficha .sel-v9-desplegable > .sel-panel-title:hover { background-color: var(--bs-gray-100, #f9f9f9); }
+    .sel-ficha .sel-v9-desplegable[open] > .sel-panel-title { padding-bottom: .65rem; }
+    .sel-ficha .sel-v9-flecha { width: 18px; height: 18px; flex: 0 0 18px; margin-left: auto; color: var(--bs-gray-600, #7e8299); transition: transform .2s ease; }
+    .sel-ficha .sel-v9-desplegable[open] > .sel-panel-title .sel-v9-flecha { transform: rotate(180deg); }
+    .sel-ficha .sel-v9-contenido { margin: 0 1rem 1rem; padding-top: .75rem; border-top: 1px solid var(--bs-gray-200, #e4e6ef); }
+    .sel-ficha .sel-v9-desplegable[open] > .sel-v9-contenido { animation: sel-v9-apertura .18s ease-out; }
+    @@keyframes sel-v9-apertura { from { opacity: .35; } to { opacity: 1; } }
+    @@media (prefers-reduced-motion: reduce) {
+        .sel-ficha .sel-v9-flecha { transition: none; }
+        .sel-ficha .sel-v9-desplegable[open] > .sel-v9-contenido { animation: none; }
+    }
     .sel-ficha .sel-icon { display: inline-flex; flex: 0 0 32px; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: .5rem; }
     .sel-ficha .sel-icon svg { width: 18px; height: 18px; }
     .sel-ficha .sel-label { font-size: .82rem; font-weight: 500; margin-bottom: .12rem; }
@@ -101,23 +146,28 @@
                 <div class="modal-body p-3 p-md-4">
                     <div class="row g-3 sel-columnas">
                         <div class="col-12 col-lg-6 d-flex flex-column gap-3 sel-columna" tabindex="0" role="region" aria-label="Información del postulante">
-                            <section class="sel-panel" aria-labelledby="@(modalId + "Personal")">
-                                <h5 class="sel-panel-title fw-bold text-gray-900" id="@(modalId + "Personal")">
+                            <details class="sel-panel sel-v9-desplegable">
+                                <summary class="sel-panel-title h5 fw-bold text-gray-900" id="@(modalId + "Personal")">
                                     <span class="sel-icon bg-light-primary text-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></span>
                                     Datos del postulante
-                                </h5>
+                                    <svg class="sel-v9-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+                                </summary>
+                                <div class="sel-v9-contenido">
                                 <div class="row g-3">
                                     @foreach (var campo in new[] { (Titulo: "Documento", Valor: fila.Documento), (Titulo: "Celular", Valor: fila.Celular), (Titulo: "Edad", Valor: fila.Edad?.ToString() ?? ""), (Titulo: "Distrito de residencia", Valor: fila.Distrito), (Titulo: "Procedencia del candidato", Valor: fila.Procedencia), (Titulo: "Detalle de procedencia", Valor: fila.DetalleProcedencia) })
                                     {
                                         <div class="col-12 col-sm-6"><div class="sel-label text-muted">@campo.Titulo</div><div class="sel-value text-gray-900">@(string.IsNullOrWhiteSpace(campo.Valor)?"—":campo.Valor)</div></div>
                                     }
                                 </div>
-                            </section>
-                            <section class="sel-panel" aria-labelledby="@(modalId + "Laboral")">
-                                <h5 class="sel-panel-title fw-bold text-gray-900" id="@(modalId + "Laboral")">
+                                </div>
+                            </details>
+                            <details class="sel-panel sel-v9-desplegable" open data-sel-v9-inicial="true">
+                                <summary class="sel-panel-title h5 fw-bold text-gray-900" id="@(modalId + "Laboral")">
                                     <span class="sel-icon bg-light-primary text-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M10 13v2h4v-2"/></svg></span>
                                     Perfil laboral
-                                </h5>
+                                    <svg class="sel-v9-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+                                </summary>
+                                <div class="sel-v9-contenido">
                                 <div class="row g-3">
                                     @foreach (var campo in new[] { (Titulo: "Área", Valor: fila.Area), (Titulo: "Puesto", Valor: fila.Puesto), (Titulo: "Actualmente trabaja", Valor: fila.ActualmenteTrabaja.HasValue ? (fila.ActualmenteTrabaja.Value ? "Sí" : "No") : ""), (Titulo: "Pretensión salarial", Valor: fila.PretensionSalarial.HasValue ? "S/ " + fila.PretensionSalarial.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-PE")) : ""), (Titulo: "Disponibilidad", Valor: fila.Disponibilidad), (Titulo: "Curso SUCAMEC", Valor: fila.CursoSucamec), (Titulo: "Licencia L4", Valor: fila.LicenciaL4.HasValue ? (fila.LicenciaL4.Value ? "Sí" : "No") : "") })
                                     {
@@ -125,12 +175,15 @@
                                     }
                                     <div class="col-12"><div class="sel-label text-muted">Experiencia laboral</div><div class="sel-note bg-light rounded p-3 text-gray-800">@(string.IsNullOrWhiteSpace(fila.Experiencia)?"—":fila.Experiencia)</div></div>
                                 </div>
-                            </section>
-                            <section class="sel-panel" aria-labelledby="@(modalId + "Entrevista")">
-                                <h5 class="sel-panel-title fw-bold text-gray-900" id="@(modalId + "Entrevista")">
+                                </div>
+                            </details>
+                            <details class="sel-panel sel-v9-desplegable">
+                                <summary class="sel-panel-title h5 fw-bold text-gray-900" id="@(modalId + "Entrevista")">
                                     <span class="sel-icon bg-light-info text-info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 15h3M13 15h3"/></svg></span>
                                     Datos de la entrevista
-                                </h5>
+                                    <svg class="sel-v9-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+                                </summary>
+                                <div class="sel-v9-contenido">
                                 <div class="row g-3">
                                     <div class="col-6"><div class="sel-label text-muted">Fecha</div><div class="sel-value text-gray-900">@fila.FechaEntrevista.ToString("dd/MM/yyyy")</div></div>
                                     <div class="col-6"><div class="sel-label text-muted">Modalidad</div><div class="sel-value text-gray-900">@fila.Modalidad</div></div>
@@ -140,12 +193,15 @@
                                         <div class="col-12"><div class="sel-label text-muted">Dirección</div><div class="sel-value text-gray-900">@fila.Direccion</div></div>
                                     }
                                 </div>
-                            </section>
-                            <section class="sel-panel" aria-labelledby="@(modalId + "Llamada")">
-                                <h5 class="sel-panel-title fw-bold text-gray-900" id="@(modalId + "Llamada")">
+                                </div>
+                            </details>
+                            <details class="sel-panel sel-v9-desplegable">
+                                <summary class="sel-panel-title h5 fw-bold text-gray-900" id="@(modalId + "Llamada")">
                                     <span class="sel-icon bg-light-primary text-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-7-7l2-2-2-5Z"/></svg></span>
                                     Llamada de derivación
-                                </h5>
+                                    <svg class="sel-v9-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+                                </summary>
+                                <div class="sel-v9-contenido">
                                 <div class="row g-3">
                                     @foreach (var campo in new[] { (Titulo: "Reclutador", Valor: fila.Reclutador), (Titulo: "Fecha y hora de llamada (Perú)", Valor: fila.FechaHoraLlamada.ToString("dd/MM/yyyy HH:mm")), (Titulo: "Número de intento", Valor: fila.NumeroIntento.ToString()), (Titulo: "Resultado de llamada", Valor: fila.ResultadoLlamada), (Titulo: "Interés", Valor: fila.Interes.HasValue ? (fila.Interes.Value ? "Sí" : "No") : ""), (Titulo: "Próxima llamada", Valor: fila.ProximaLlamada?.ToString("dd/MM/yyyy") ?? "") })
                                     {
@@ -153,7 +209,8 @@
                                     }
                                     <div class="col-12"><div class="sel-label text-muted">Observaciones de la llamada de derivación</div><div class="sel-note bg-light rounded p-3 text-gray-800">@(string.IsNullOrWhiteSpace(fila.Observaciones)?"Sin observaciones registradas.":fila.Observaciones)</div></div>
                                 </div>
-                            </section>
+                                </div>
+                            </details>
                         </div>
                         <div class="col-12 col-lg-6 d-flex flex-column gap-3 sel-columna" tabindex="0" role="region" aria-label="Requerimiento y compatibilidad">
                             <section class="sel-panel sv6-comparacion" data-url="@Url.Action("Index", "CoberturaSeleccion")" aria-labelledby="@(modalId + "Comparacion")"
@@ -403,6 +460,9 @@
         });
         modal.addEventListener('shown.bs.modal',function(){
             abierto=true;
+            modal.querySelectorAll('.sel-v9-desplegable').forEach(function(seccion){
+                seccion.open = seccion.dataset.selV9Inicial === 'true';
+            });
             modal.querySelectorAll('.sel-columna').forEach(function(columna){ columna.scrollTop=0; });
             const cuerpo=modal.querySelector('.modal-body');
             if(cuerpo) cuerpo.scrollTop=0;
