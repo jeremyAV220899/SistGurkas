@@ -85,6 +85,7 @@ public class ReclutamientoController : Controller
             var nuevo = new LlamadaRegistro {
                 TipoDocumento = "DNI", Dni = dni, Celular = celular!, Nombres = filas[0].nombre,
                 Procedencia = anterior?.Procedencia ?? "", DetalleProcedencia = anterior?.DetalleProcedencia,
+                ExperienciaMesesMin = anterior?.ExperienciaMesesMin, ExperienciaMesesMax = anterior?.ExperienciaMesesMax,
                 Resultado = "Contestó", Observaciones = nota, ResumenObservacionListaNegra = resumenLista, SoloObservacionListaNegra = true };
             var errorGuardar = await GuardarGestion(nuevo, anterior?.Id ?? 0L, "A", ct);
             if (errorGuardar != null) return errorGuardar;
@@ -292,6 +293,13 @@ public class ReclutamientoController : Controller
                 x.IdEmpresaEntrevista = rd.IsDBNull(12) ? (int?)null : rd.GetInt32(12);
                 x.NombreEmpresaEntrevista = Texto(rd, 13);
                 x.DireccionEntrevista = Texto(rd, 14);
+                // V59: columnas anexas de lectura, independientes de la ficha histórica.
+                // Compatible con el contrato anterior si aún no se ha actualizado el SP.
+                if (rd.FieldCount >= 17 && rd.GetName(15) == "ExperienciaActualMesesMin" && rd.GetName(16) == "ExperienciaActualMesesMax")
+                {
+                    x.ExperienciaActualMesesMin = rd.IsDBNull(15) ? (int?)null : rd.GetInt32(15);
+                    x.ExperienciaActualMesesMax = rd.IsDBNull(16) ? (int?)null : rd.GetInt32(16);
+                }
                 propias.Add(x);
             }
             OtroUsuario = await rd.NextResultAsync(ct) && await rd.ReadAsync(ct) && rd.GetBoolean(0);
@@ -314,6 +322,14 @@ public class ReclutamientoController : Controller
         var ficha = JsonSerializer.Serialize(new { x.TipoDocumento, x.Dni, x.Nombres, x.Apellidos, x.Edad,
             x.IdDistrito, x.Distrito, x.Procedencia, x.DetalleProcedencia, x.IdArea, x.IdPuesto, x.Area, x.Puesto,
             x.Experiencia, x.ActualmenteTrabaja, x.PretensionSalarial, x.Disponibilidad, x.CursoSucamec, x.LicenciaL4 });
+        // Mantener la representación histórica anterior cuando no existe duración estructurada.
+        if (x.ExperienciaMesesMin.HasValue && x.ExperienciaMesesMax.HasValue)
+        {
+            var objeto = System.Text.Json.Nodes.JsonNode.Parse(ficha)!.AsObject();
+            objeto["ExperienciaMesesMin"] = x.ExperienciaMesesMin.Value;
+            objeto["ExperienciaMesesMax"] = x.ExperienciaMesesMax.Value;
+            ficha = objeto.ToJsonString();
+        }
         try
         {
             using var cn = ConexionUbigeo();
@@ -519,7 +535,7 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
                 Celular = celular, Nombres = anterior?.Nombres ?? "", Apellidos = anterior?.Apellidos, Dni = anterior?.Dni,
                 TipoDocumento = anterior?.TipoDocumento ?? "DNI", Edad = anterior?.Edad, IdDistrito = anterior?.IdDistrito,
                 Distrito = anterior?.Distrito, Procedencia = anterior?.Procedencia ?? procedencia!, DetalleProcedencia = anterior?.DetalleProcedencia,
-                IdArea = anterior?.IdArea, IdPuesto = anterior?.IdPuesto, Area = anterior?.Area, Puesto = anterior?.Puesto, Experiencia = anterior?.Experiencia, ActualmenteTrabaja = anterior?.ActualmenteTrabaja,
+                IdArea = anterior?.IdArea, IdPuesto = anterior?.IdPuesto, Area = anterior?.Area, Puesto = anterior?.Puesto, Experiencia = anterior?.Experiencia, ExperienciaMesesMin = anterior?.ExperienciaMesesMin, ExperienciaMesesMax = anterior?.ExperienciaMesesMax, ActualmenteTrabaja = anterior?.ActualmenteTrabaja,
                 PretensionSalarial = anterior?.PretensionSalarial, Disponibilidad = anterior?.Disponibilidad, CursoSucamec = anterior?.CursoSucamec, LicenciaL4 = anterior?.LicenciaL4,
                 Resultado = resultado, Interes = interes, ProximaLlamada = proximaLlamada?.Date, FechaEntrevista = fechaEntrevista?.Date, TipoEntrevista = tipoEntrevista, IdEmpresaEntrevista = idEmpresaEntrevista, NombreEmpresaEntrevista = empresaEntrevista?.Nombre, DireccionEntrevista = empresaEntrevista?.Direccion, Observaciones = observaciones };
             var errorGuardar = await GuardarGestion(nuevo, anterior.Id, "N", ct);
@@ -575,11 +591,12 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
         {
             q.TipoDocumento = "DNI"; q.Dni = null; q.Nombres = null; q.Apellidos = null;
             q.Edad = null; q.IdDistrito = null; q.IdArea = null; q.IdPuesto = null; q.Area = null; q.Puesto = null; q.Experiencia = null;
+            q.ExperienciaOpcion = null; q.ExperienciaAnios = null; q.ExperienciaMeses = null; q.ExperienciaMesesMin = null; q.ExperienciaMesesMax = null;
             q.ActualmenteTrabaja = null; q.PretensionSalarial = null; q.Disponibilidad = null; q.CursoSucamec = null; q.LicenciaL4 = null;
             if (q.Resultado != "Contestó") q.Interes = null;
             q.Procedencia = ""; q.DetalleProcedencia = null;
             ModelState.Remove("Formulario.Procedencia"); ModelState.Remove("Formulario.DetalleProcedencia");
-            foreach (var nombre in new[] { "TipoDocumento", "Dni", "Nombres", "Apellidos", "Edad", "IdDistrito", "IdArea", "IdPuesto", "Area", "Puesto", "Experiencia", "ActualmenteTrabaja", "PretensionSalarial", "Disponibilidad", "CursoSucamec", "LicenciaL4", "Interes" })
+            foreach (var nombre in new[] { "TipoDocumento", "Dni", "Nombres", "Apellidos", "Edad", "IdDistrito", "IdArea", "IdPuesto", "Area", "Puesto", "Experiencia", "ExperienciaOpcion", "ExperienciaAnios", "ExperienciaMeses", "ActualmenteTrabaja", "PretensionSalarial", "Disponibilidad", "CursoSucamec", "LicenciaL4", "Interes" })
                 if (nombre != "Interes" || q.Resultado != "Contestó") ModelState.Remove("Formulario." + nombre);
             if (q.Resultado != "Contestó" && !RequiereFecha(q.Resultado))
             {
@@ -591,6 +608,19 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
         if (!string.IsNullOrWhiteSpace(q.CursoSucamec) && !CatalogosReclutamiento.CursosSucamec.Contains(q.CursoSucamec)) ModelState.AddModelError("Formulario.CursoSucamec", "Selecciona un estado válido del curso SUCAMEC.");
         if (!string.IsNullOrWhiteSpace(q.Disponibilidad) && !CatalogosReclutamiento.Disponibilidades.Contains(q.Disponibilidad)) ModelState.AddModelError("Formulario.Disponibilidad", "Selecciona una disponibilidad válida.");
         if (q.Resultado == "Contestó" && q.Interes == "Sí" && !q.LicenciaL4.HasValue && (!ModelState.TryGetValue("Formulario.LicenciaL4", out var licenciaEstado) || licenciaEstado.Errors.Count == 0)) ModelState.AddModelError("Formulario.LicenciaL4", "Indica si tiene licencia L4.");
+        q.ExperienciaMesesMin = null; q.ExperienciaMesesMax = null;
+        if (q.Resultado == "Contestó" && q.Interes == "Sí")
+        {
+            if (q.ExperienciaOpcion != "custom")
+            {
+                q.ExperienciaAnios = null; q.ExperienciaMeses = null;
+                ModelState.Remove("Formulario.ExperienciaAnios"); ModelState.Remove("Formulario.ExperienciaMeses");
+            }
+            var duracion = q.ObtenerDuracionExperiencia();
+            if (!duracion.HasValue)
+                ModelState.AddModelError("Formulario.ExperienciaOpcion", "Selecciona un tiempo de experiencia válido. Para personalizado, completa años y meses (máximo 100 años).");
+            else { q.ExperienciaMesesMin = duracion.Value.Min; q.ExperienciaMesesMax = duracion.Value.Max; }
+        }
         List<(string Nombre, bool Activo)>? catalogo = null;
         if (q.Resultado == "Contestó" && q.Interes == "Sí")
         {
@@ -662,7 +692,7 @@ WHERE u.Usuario=@usuario AND u.Estado=1 AND u.Bloqueado=0;
         if (anterior != null && !(anterior.SoloObservacionListaNegra && q.Resultado == "Contestó" && anterior.Dni == q.Dni) && (!anterior.PuedeReintentar || q.Resultado != "Contestó" || (q.Interes != "No" && (q.Interes != "Sí" || (!string.IsNullOrWhiteSpace(anterior.Nombres) && !string.IsNullOrWhiteSpace(anterior.Dni) && !string.IsNullOrWhiteSpace(anterior.Apellidos) && anterior.IdPuesto.HasValue))))) { ModelState.AddModelError("Formulario.Celular", "El número ya está registrado. Consulta su seguimiento; solo los contactos pendientes admiten nuevos intentos."); vmDuplicado=Construir("hoy",null,null,null,null,null,catalogo); vmDuplicado.Formulario=q; vmDuplicado.AbrirModal=true; }
         else {
         if (anterior != null && !string.IsNullOrWhiteSpace(anterior.Procedencia)) { q.Procedencia = anterior.Procedencia; q.DetalleProcedencia = anterior.DetalleProcedencia; }
-        var nuevo = new LlamadaRegistro { TipoDocumento=q.TipoDocumento, Dni=q.Dni, Nombres=q.Nombres?.Trim(), Apellidos=q.Apellidos, Celular=q.Celular, Edad=q.Edad, IdDistrito=q.IdDistrito, Distrito=q.Distrito, Procedencia=q.Procedencia, DetalleProcedencia=q.DetalleProcedencia, IdArea=q.IdArea, IdPuesto=q.IdPuesto, Area=q.Area, Puesto=q.Puesto, Experiencia=q.Experiencia, ActualmenteTrabaja=q.ActualmenteTrabaja, PretensionSalarial=q.PretensionSalarial, Disponibilidad=q.Disponibilidad, CursoSucamec=q.CursoSucamec, LicenciaL4=q.LicenciaL4, Resultado=q.Resultado, Interes=q.Interes, ProximaLlamada=q.ProximaLlamada?.Date, FechaEntrevista=q.FechaEntrevista?.Date, TipoEntrevista=q.TipoEntrevista, IdEmpresaEntrevista=q.IdEmpresaEntrevista, NombreEmpresaEntrevista=q.NombreEmpresaEntrevista, DireccionEntrevista=q.DireccionEntrevista, Observaciones=q.Observaciones };
+        var nuevo = new LlamadaRegistro { TipoDocumento=q.TipoDocumento, Dni=q.Dni, Nombres=q.Nombres?.Trim(), Apellidos=q.Apellidos, Celular=q.Celular, Edad=q.Edad, IdDistrito=q.IdDistrito, Distrito=q.Distrito, Procedencia=q.Procedencia, DetalleProcedencia=q.DetalleProcedencia, IdArea=q.IdArea, IdPuesto=q.IdPuesto, Area=q.Area, Puesto=q.Puesto, Experiencia=q.Experiencia, ExperienciaMesesMin=q.ExperienciaMesesMin, ExperienciaMesesMax=q.ExperienciaMesesMax, ActualmenteTrabaja=q.ActualmenteTrabaja, PretensionSalarial=q.PretensionSalarial, Disponibilidad=q.Disponibilidad, CursoSucamec=q.CursoSucamec, LicenciaL4=q.LicenciaL4, Resultado=q.Resultado, Interes=q.Interes, ProximaLlamada=q.ProximaLlamada?.Date, FechaEntrevista=q.FechaEntrevista?.Date, TipoEntrevista=q.TipoEntrevista, IdEmpresaEntrevista=q.IdEmpresaEntrevista, NombreEmpresaEntrevista=q.NombreEmpresaEntrevista, DireccionEntrevista=q.DireccionEntrevista, Observaciones=q.Observaciones };
         var errorGuardar = await GuardarGestion(nuevo, anterior?.Id ?? 0L, "R", ct);
         if (errorGuardar is ConflictObjectResult || errorGuardar is BadRequestObjectResult)
         {

@@ -83,7 +83,7 @@
     .sel-ficha .modal-body { min-height: 0; overflow-y: auto; background: var(--bs-gray-100, #f9f9f9); }
     .sel-ficha .sel-panel { background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-gray-200, #e4e6ef); border-radius: .75rem; padding: 1rem; }
     .sel-ficha .sel-panel-title { display: flex; align-items: center; gap: .6rem; margin: 0 0 .75rem; padding-bottom: .65rem; border-bottom: 1px solid var(--bs-gray-200, #e4e6ef); }
-    /* V9: secciones desplegables nativas, solo en la columna del postulante. */
+    /* Secciones desplegables nativas: postulante (V9) y datos de solicitud (V11). */
     .sel-ficha .sel-panel.sel-v9-desplegable { padding: 0; }
     .sel-ficha .sel-v9-desplegable > .sel-panel-title { display: flex; list-style: none; cursor: pointer; margin: 0; padding: 1rem; border: 0; border-radius: .75rem; }
     .sel-ficha .sel-v9-desplegable > .sel-panel-title::-webkit-details-marker { display: none; }
@@ -110,6 +110,7 @@
     .sel-ficha .sv8-revision .sv8-estado-revision { min-width: 0; }
     /* Diálogo nativo en top layer, dentro del modal principal: evita superponer dos instancias Bootstrap. */
     .sel-ficha .sv8-dialogo { box-sizing: border-box; position: fixed; inset: 0; margin: auto; width: min(900px, calc(100% - 2rem)); max-width: calc(100% - 2rem); max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); padding: 0; border: 1px solid var(--bs-gray-200, #e4e6ef); border-radius: .75rem; background: var(--bs-body-bg, #fff); color: var(--bs-body-color, #181c32); box-shadow: 0 12px 40px rgba(0,0,0,.24); overflow: hidden; }
+    .sel-ficha .sv15-experiencia-dialogo { width: min(560px, calc(100% - 2rem)); }
     .sel-ficha .sv8-dialogo:not([open]) { display: none; }
     .sel-ficha .sv8-dialogo[open] { display: flex; flex-direction: column; }
     .sel-ficha .sv8-dialogo::backdrop { background: rgba(0,0,0,.45); }
@@ -215,7 +216,9 @@
                         <div class="col-12 col-lg-6 d-flex flex-column gap-3 sel-columna" tabindex="0" role="region" aria-label="Requerimiento y compatibilidad">
                             <section class="sel-panel sv6-comparacion" data-url="@Url.Action("Index", "CoberturaSeleccion")" aria-labelledby="@(modalId + "Comparacion")"
                                      data-puesto="@fila.Puesto" data-experiencia="@fila.Experiencia" data-sucamec="@fila.CursoSucamec"
-                                     data-licencia="@(fila.LicenciaL4.HasValue ? (fila.LicenciaL4.Value ? "Sí" : "No") : "")" data-disponibilidad="@fila.Disponibilidad">
+                                     data-experiencia-min="@(fila.ExperienciaMesesMin?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                                     data-experiencia-max="@(fila.ExperienciaMesesMax?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                                     data-licencia="@(fila.LicenciaL4.HasValue ? (fila.LicenciaL4.Value ? "Sí" : "No") : "")">
                                 <h5 class="sel-panel-title fw-bold text-gray-900" id="@(modalId + "Comparacion")"><span class="sel-icon bg-light-primary text-primary"><i class="ki-outline ki-clipboard fs-2" aria-hidden="true"></i></span>Requerimiento de Operaciones</h5>
                                 <div class="sv6-estado text-muted fs-7 mt-3" role="status" aria-live="polite"></div>
                                 <div class="sv6-opciones mt-3"></div>
@@ -246,7 +249,9 @@
         let mapa = null, peticion = null, version = 0, abierto = false;
 
         function limpiarDetalle() {
-            const dialogo = detalle.querySelector('.sv8-dialogo');
+            const experiencia = detalle.querySelector('.sv15-experiencia-dialogo');
+            if (experiencia?.open) experiencia.close();
+            const dialogo = detalle.querySelector('.sv8-revision');
             if (dialogo?.open) dialogo.close();
             if (mapa) { mapa.remove(); mapa = null; }
             detalle.replaceChildren();
@@ -261,43 +266,144 @@
             opciones.replaceChildren();
             estado.textContent = '';
         }
-        // Se muestran los valores registrados, sin inferir equivalencias ni decidir la aptitud.
+        // V15: duración estructurada declarada, sin interpretar el detalle libre.
+        function normalizarComparacion(valor) {
+            return String(valor ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es-PE');
+        }
+        function leerDuracion(min, max) {
+            if (!/^\d{1,4}$/.test(min ?? '') || !/^\d{1,4}$/.test(max ?? '')) return null;
+            const a = Number(min), b = Number(max);
+            return a >= 0 && b <= 1200 && a <= b ? {min:a, max:b} : null;
+        }
+        function textoMeses(n) {
+            if (n === 0) return 'Sin experiencia';
+            const a = Math.floor(n / 12), m = n % 12;
+            return [a ? a + (a === 1 ? ' año' : ' años') : '', m ? m + (m === 1 ? ' mes' : ' meses') : ''].filter(Boolean).join(' y ');
+        }
+        function textoDuracion(d) {
+            if (!d) return 'Tiempo no registrado';
+            if (d.min === d.max) return textoMeses(d.min);
+            if (d.min === 0 && d.max === 2) return 'Menor a 3 meses';
+            if (d.min === 4 && d.max === 5) return 'Mayor a 3 y menor a 6 meses';
+            return d.min + '–' + d.max + ' meses';
+        }
+        function compararDato(campo, declarado, requerido, duracion) {
+            const a = normalizarComparacion(declarado), b = normalizarComparacion(requerido);
+            const resultado = (estado, motivo) => ({estado, motivo});
+            const pendiente = motivo => resultado('pendiente', motivo);
+            const coincide = motivo => resultado('cumple', motivo);
+            const diferencia = motivo => resultado('no-cumple', motivo);
+            const noAplica = motivo => resultado('no-aplica', motivo);
+            const vacio = x => !x || ['—', '-', 'sin dato registrado', 'sin información'].includes(x);
+            if (vacio(b)) return pendiente('Requisito sin dato comparable.');
+            switch (campo) {
+                case 'puesto':
+                    if (vacio(a)) return pendiente('Puesto no registrado.');
+                    return a === b ? coincide('Mismo nombre de puesto registrado.') : diferencia('Los nombres registrados son distintos; no se infiere equivalencia.');
+                case 'experiencia': {
+                    const minimo = /^(\d+) meses \(mínimo\)$/.exec(b);
+                    if (!minimo || Number(minimo[1]) > 600) return pendiente('Mínimo no reconocido.');
+                    const requeridoMeses = Number(minimo[1]);
+                    if (requeridoMeses === 0) return noAplica('No se exige experiencia mínima.');
+                    if (!duracion) return pendiente('Tiempo de experiencia no registrado; consultar detalle y verificar.');
+                    if (duracion.min >= requeridoMeses) return coincide('El tiempo declarado alcanza el mínimo. No acredita experiencia en el puesto solicitado.');
+                    if (duracion.max < requeridoMeses) return diferencia('El tiempo declarado es inferior al mínimo.');
+                    return pendiente('El rango declarado incluye valores por debajo y por encima del mínimo; verificar duración exacta.');
+                }
+                case 'sucamec':
+                    if (b === 'no requerido') return noAplica('No exigido por Operaciones.');
+                    if (b === 'puede regularizarse') return pendiente('La regularización requiere revisión humana.');
+                    if (b !== 'vigente obligatorio') return pendiente('Requisito no reconocido.');
+                    if (a === 'vigente') return coincide('Figura vigente en Reclutamiento; confirmar documento y vigencia real.');
+                    if (a === 'no tiene' || a === 'vencido') return diferencia('El estado declarado no coincide con vigente obligatorio.');
+                    return pendiente('Estado de curso no comprobable con los datos disponibles.');
+                case 'licencia':
+                    if (b === 'no requerida') return noAplica('No exigida por Operaciones.');
+                    if (b !== 'obligatoria' && b !== 'deseable') return pendiente('Requisito no reconocido.');
+                    if (a === 'sí' || a === 'si') return coincide('Tenencia declarada; no acredita vigencia documental.');
+                    if (a === 'no') return diferencia('No figura tenencia registrada' + (b === 'deseable' ? ' (requisito deseable, no obligatorio).' : '.'));
+                    return pendiente('Tenencia no registrada.');
+                case 'instruccion':
+                    if (b === 'no especificado') return noAplica('No se especificó instrucción.');
+                    return pendiente('La ficha actual no registra instrucción específica.');
+                case 'adicionales':
+                    return pendiente('Requisitos adicionales sin respuesta estructurada del postulante.');
+                default: return pendiente('Dato no comparable.');
+            }
+        }
         function mostrarCompatibilidad() {
+            const duracion = leerDuracion(panel.dataset.experienciaMin, panel.dataset.experienciaMax);
             const datos = {
                 puesto: panel.dataset.puesto,
-                experiencia: panel.dataset.experiencia,
+                experiencia: textoDuracion(duracion),
                 sucamec: panel.dataset.sucamec,
-                licencia: panel.dataset.licencia,
-                disponibilidad: panel.dataset.disponibilidad
+                licencia: panel.dataset.licencia
             };
             detalle.querySelectorAll('[data-sv8-campo]').forEach(function(celda) {
                 const clave = celda.dataset.sv8Campo;
                 const valor = Object.prototype.hasOwnProperty.call(datos, clave) ? datos[clave] : null;
                 celda.textContent = typeof valor === 'string' && valor.trim() ? valor : 'Sin dato registrado';
             });
-            const dialogo = detalle.querySelector('.sv8-dialogo');
+            const dialogo = detalle.querySelector('.sv8-revision');
             const boton = detalle.querySelector('.sv8-ver-detalle');
             if (!dialogo || !boton) return;
             const titulo = dialogo.querySelector('.sv8-dialogo-titulo');
             titulo.id = modal.id + 'CompatibilidadTitulo';
             dialogo.setAttribute('aria-labelledby', titulo.id);
             const grupos = Array.from(dialogo.querySelectorAll('.sv8-puesto-revision'));
+            const dialogoExperiencia = detalle.querySelector('.sv15-experiencia-dialogo');
+            if (dialogoExperiencia) {
+                const tituloExperiencia = dialogoExperiencia.querySelector('.sv15-experiencia-titulo');
+                tituloExperiencia.id = modal.id + 'ExperienciaTitulo';
+                dialogoExperiencia.setAttribute('aria-labelledby', tituloExperiencia.id);
+                dialogoExperiencia.querySelector('.sv15-experiencia-tiempo').textContent = textoDuracion(duracion);
+                dialogoExperiencia.querySelector('.sv15-experiencia-texto').textContent = panel.dataset.experiencia?.trim() ? panel.dataset.experiencia : 'Sin detalle registrado';
+                let disparador = null;
+                dialogo.querySelectorAll('.sv15-ver-experiencia').forEach(b => b.addEventListener('click', () => {
+                    if (!dialogo.open || dialogoExperiencia.open) return;
+                    disparador = b;
+                    try { dialogoExperiencia.showModal(); }
+                    catch (e) { dialogo.querySelector('.sv15-experiencia-error').textContent = 'No se pudo abrir el detalle de experiencia.'; }
+                }));
+                dialogoExperiencia.querySelectorAll('.sv15-cerrar-experiencia').forEach(b => b.addEventListener('click', () => dialogoExperiencia.close()));
+                dialogoExperiencia.addEventListener('cancel', e => e.preventDefault());
+                dialogoExperiencia.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } });
+                dialogoExperiencia.addEventListener('close', () => {
+                    if (abierto && dialogo.open && disparador?.isConnected) disparador.focus({preventScroll:true});
+                    disparador = null;
+                });
+            }
             boton.disabled = grupos.length === 0;
+            const etiquetas = {cumple:'Cumple', 'no-cumple':'No cumple', pendiente:'Verificar', 'no-aplica':'No aplica'};
+            const estilos = {cumple:'text-success', 'no-cumple':'text-danger', pendiente:'text-muted', 'no-aplica':'text-muted'};
+            grupos.forEach(function(grupo) {
+                grupo.querySelectorAll('.sv8-estado-revision').forEach(function(control) {
+                    const campo = control.dataset.campo;
+                    const requisito = control.closest('tr').querySelector('[data-sv13-requisito]').textContent;
+                    const declarado = Object.prototype.hasOwnProperty.call(datos, campo) ? datos[campo] : '';
+                    const calculo = compararDato(campo, declarado, requisito, duracion);
+                    control.dataset.estado = calculo.estado;
+                    control.textContent = etiquetas[calculo.estado];
+                    control.classList.add(estilos[calculo.estado]);
+                    const motivo = control.closest('td').querySelector('.sv13-motivo');
+                    motivo.textContent = calculo.motivo;
+                });
+            });
             const resumen = detalle.querySelector('.sv8-porcentajes');
             function actualizarPorcentajes() {
                 resumen.replaceChildren();
                 if (!grupos.length) { resumen.textContent = 'No hay puestos registrados para comparar.'; return; }
                 grupos.forEach(function(grupo) {
                     const controles = Array.from(grupo.querySelectorAll('.sv8-estado-revision'));
-                    const cumple = controles.filter(c => c.value === 'cumple').length;
-                    const noCumple = controles.filter(c => c.value === 'no-cumple').length;
-                    const noAplica = controles.filter(c => c.value === 'no-aplica').length;
+                    const cumple = controles.filter(c => c.dataset.estado === 'cumple').length;
+                    const noCumple = controles.filter(c => c.dataset.estado === 'no-cumple').length;
+                    const noAplica = controles.filter(c => c.dataset.estado === 'no-aplica').length;
                     const evaluados = cumple + noCumple;
                     const pendientes = controles.length - evaluados - noAplica;
                     const porcentaje = evaluados ? Math.round(1000 * cumple / evaluados) / 10 : null;
-                    const incumplidos = controles.filter(c => c.dataset.obligatorio === '1' && c.value === 'no-cumple').map(c => c.dataset.criterio);
-                    const obligatoriosPendientes = controles.filter(c => c.dataset.obligatorio === '1' && c.value === 'pendiente').map(c => c.dataset.criterio);
-                    const texto = `${cumple} de ${evaluados} revisados cumplen · ${pendientes} por verificar · ${noAplica} no aplica`;
+                    const incumplidos = controles.filter(c => c.dataset.obligatorio === '1' && c.dataset.estado === 'no-cumple').map(c => c.dataset.criterio);
+                    const obligatoriosPendientes = controles.filter(c => c.dataset.obligatorio === '1' && c.dataset.estado === 'pendiente').map(c => c.dataset.criterio);
+                    const texto = `${cumple} de ${evaluados} comparables coinciden · ${pendientes} por verificar · ${noAplica} no aplica`;
                     const linea = document.createElement('div');
                     linea.className = 'border rounded p-2 mt-2';
                     const fila = document.createElement('div');
@@ -310,22 +416,21 @@
                     fila.append(nombre, valor); linea.append(fila);
                     if (porcentaje !== null) {
                         const barra = document.createElement('div'); barra.className = 'progress sv8-barra my-2';
-                        barra.setAttribute('role', 'progressbar'); barra.setAttribute('aria-label', 'Criterios revisados que cumplen');
+                        barra.setAttribute('role', 'progressbar'); barra.setAttribute('aria-label', 'Criterios comparables que coinciden');
                         barra.setAttribute('aria-valuemin', '0'); barra.setAttribute('aria-valuemax', '100'); barra.setAttribute('aria-valuenow', String(porcentaje));
                         const relleno = document.createElement('div'); relleno.className = 'progress-bar bg-primary'; relleno.style.width = porcentaje + '%'; barra.append(relleno); linea.append(barra);
                     }
                     const info = document.createElement('div'); info.className = 'text-muted fs-8';
-                    info.textContent = (porcentaje === null ? 'Sin evaluar · ' : '') + texto; linea.append(info);
+                    info.textContent = (porcentaje === null ? 'Sin datos comparables · ' : '') + texto; linea.append(info);
                     const alertas = [];
-                    if (incumplidos.length) alertas.push({texto: 'Obligatorios marcados No cumple: ' + incumplidos.join(', '), clase: 'text-danger'});
-                    if (obligatoriosPendientes.length) alertas.push({texto: 'Obligatorios por verificar: ' + obligatoriosPendientes.join(', '), clase: 'text-muted'});
+                    if (incumplidos.length) alertas.push({texto: 'Obligatorios con diferencia registrada: ' + incumplidos.join(', '), clase: 'text-danger'});
+                    if (obligatoriosPendientes.length) alertas.push({texto: 'Obligatorios sin comparación concluyente: ' + obligatoriosPendientes.join(', '), clase: 'text-muted'});
                     alertas.forEach(function(a) { const aviso=document.createElement('div'); aviso.className=a.clase+' fs-8 mt-1'; aviso.textContent=a.texto; linea.append(aviso); });
                     resumen.append(linea);
-                    grupo.querySelector('.sv8-puesto-estado').textContent = (porcentaje === null ? 'Sin evaluar' : porcentaje.toLocaleString('es-PE') + '%') + ' · ' + texto;
+                    grupo.querySelector('.sv8-puesto-estado').textContent = (porcentaje === null ? 'Sin datos comparables' : porcentaje.toLocaleString('es-PE') + '%') + ' · ' + texto;
                 });
             }
             actualizarPorcentajes();
-            dialogo.addEventListener('change', function(e) { if (e.target.matches('.sv8-estado-revision')) actualizarPorcentajes(); });
             boton.addEventListener('click', function() {
                 if (dialogo.open) return;
                 try { dialogo.showModal(); }
@@ -456,7 +561,16 @@
             if (!ficha) return;
             detalle.replaceChildren(ficha.content.cloneNode(true));
             mostrarCompatibilidad();
-            mostrarMapa();
+            // V11: el mapa necesita un contenedor visible para calcular su tamaño.
+            const seccionSolicitud = detalle.querySelector('.sv11-solicitud');
+            if (!seccionSolicitud) { mostrarMapa(); return; }
+            function actualizarMapaSolicitud() {
+                if (!abierto || !seccionSolicitud.open || !detalle.contains(seccionSolicitud)) return;
+                if (mapa) mapa.invalidateSize({pan:false});
+                else mostrarMapa();
+            }
+            seccionSolicitud.addEventListener('toggle', actualizarMapaSolicitud);
+            actualizarMapaSolicitud();
         });
         modal.addEventListener('shown.bs.modal',function(){
             abierto=true;

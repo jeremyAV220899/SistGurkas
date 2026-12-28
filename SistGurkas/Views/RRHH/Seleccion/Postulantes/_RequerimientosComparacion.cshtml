@@ -34,12 +34,12 @@
                     <div class="fs-2x fw-bold text-danger">@Num(r.Faltantes)</div>
                 </div>
                 <section class="mb-4 sv8-resumen" aria-label="Compatibilidad del perfil">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                        <h5 class="mb-0"><i class="ki-outline ki-clipboard fs-2 text-primary me-1" aria-hidden="true"></i> Compatibilidad del perfil</h5>
-                        <button type="button" class="btn btn-sm btn-light-primary sv8-ver-detalle" aria-haspopup="dialog">Ver detalle</button>
-                    </div>
-                    <div class="sv8-porcentajes" aria-live="polite">Sin evaluar</div>
-                    <div class="text-muted fs-8 mt-2">Indicador referencial de criterios revisados. No determina la aptitud del postulante.</div>
+                    <button type="button" class="btn btn-light-primary w-100 d-flex align-items-center justify-content-between gap-2 text-start sv8-ver-detalle" aria-haspopup="dialog">
+                        <span class="d-flex align-items-center gap-2"><i class="ki-outline ki-clipboard fs-2" aria-hidden="true"></i><span class="fw-bold">Compatibilidad del perfil</span></span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
+                    <div class="sv8-porcentajes" aria-live="polite">Calculando…</div>
+                    <div class="text-muted fs-8 mt-2">Coincidencia automática de datos registrados, no de aptitud. Los criterios por verificar quedan fuera del porcentaje.</div>
                     <div class="sv8-dialogo-error text-danger fs-7" role="status"></div>
                 </section>
                 <dialog class="sv8-dialogo sv8-revision" aria-label="Detalle de compatibilidad" aria-modal="true">
@@ -48,7 +48,7 @@
                         <button type="button" class="btn-close sv8-cerrar-detalle" aria-label="Cerrar detalle" autofocus></button>
                     </div>
                     <div class="sv8-dialogo-body p-4">
-                        <div class="text-muted fs-7 mb-3">Selección valida cada criterio. El porcentaje se calcula como Cumple / (Cumple + No cumple), por puesto. Por verificar y No aplica no se cuentan. No es una aprobación ni un rechazo automático; verifica los requisitos y documentos.</div>
+                        <div class="text-muted fs-7 mb-3">Comparación automática de datos registrados en Reclutamiento y Operaciones. Porcentaje por puesto = coincidencias / criterios comparables × 100. Por verificar y No aplica quedan fuera. No acredita aptitud ni vigencia documental. Disponibilidad y jornada no forman parte de la comparación. Selección conserva la decisión y verifica los documentos. Experiencia compara únicamente la duración declarada, no la experiencia específica en el puesto.</div>
                     @if (!d.Detalles.Any())
                     {
                         <div class="text-muted fs-7">No hay puestos registrados para comparar.</div>
@@ -62,17 +62,15 @@
                             (Nombre: "Curso SUCAMEC", Campo: "sucamec", Requerido: Texto(puestoRevision.Sucamec)),
                             (Nombre: "Licencia L4", Campo: "licencia", Requerido: Texto(puestoRevision.Licencia)),
                             (Nombre: "Instrucción", Campo: "instruccion", Requerido: Texto(puestoRevision.Instruccion)),
-                            (Nombre: "Disponibilidad", Campo: "disponibilidad", Requerido: r.FechaRequerida.ToString("dd/MM/yyyy")),
-                            (Nombre: "Jornada", Campo: "jornada", Requerido: Texto(puestoRevision.Turno) + " / " + puestoRevision.Horas.ToString() + " h / " + Texto(puestoRevision.Regimen)),
                             (Nombre: "Requisitos adicionales", Campo: "adicionales", Requerido: Texto(puestoRevision.Requisitos))
                         };
                         <div class="border rounded p-2 p-xl-3 mb-3 sv8-puesto-revision" data-nombre="@Texto(catRevision?.Nombre)">
                             <div class="fw-bold text-break mb-1">@Texto(catRevision?.Nombre)</div>
                             <div class="text-muted fs-7 mb-2">@Texto(catRevision?.Area) · @puestoRevision.Cantidad vacantes solicitadas</div>
-                            <div class="text-muted fs-7 mb-2 sv8-puesto-estado" aria-live="polite">Sin evaluar</div>
+                            <div class="text-muted fs-7 mb-2 sv8-puesto-estado" aria-live="polite">Calculando…</div>
                             <div class="table-responsive">
                                 <table class="table table-row-dashed align-middle fs-7 mb-0" aria-label="Comparación de requisitos del puesto">
-                                    <thead><tr class="text-muted fw-semibold"><th scope="col" style="width:25%">Criterio</th><th scope="col" style="width:37.5%">Postulante</th><th scope="col" style="width:37.5%">Requerimiento</th></tr></thead>
+                                    <thead><tr class="text-muted fw-semibold"><th scope="col" style="width:19%">Criterio</th><th scope="col" style="width:27%">Postulante</th><th scope="col" style="width:27%">Requerimiento</th><th scope="col" style="width:27%">Comparación</th></tr></thead>
                                     <tbody>
                                         @foreach (var criterio in criterios)
                                         {
@@ -80,31 +78,47 @@
                                                 || (criterio.Campo == "licencia" && string.Equals(criterio.Requerido.Trim(), "Obligatoria", System.StringComparison.OrdinalIgnoreCase));
                                             <tr>
                                                 <th scope="row" class="fw-semibold">@criterio.Nombre @if (obligatorio) { <span class="text-muted d-block fs-8">Obligatorio</span> }</th>
-                                                <td class="text-break" style="white-space:pre-wrap" data-sv8-campo="@criterio.Campo">Sin dato registrado</td>
-                                                <td class="text-break" style="white-space:pre-wrap">@criterio.Requerido</td>
+                                                <td class="text-break">
+                                                    <div style="white-space:pre-wrap" data-sv8-campo="@criterio.Campo">Sin dato registrado</div>
+                                                    @if (criterio.Campo == "experiencia")
+                                                    {
+                                                        <button type="button" class="btn btn-sm btn-light-primary mt-2 sv15-ver-experiencia" aria-haspopup="dialog"><i class="ki-outline ki-eye fs-5" aria-hidden="true"></i> Detalle</button>
+                                                    }
+                                                </td>
+                                                <td class="text-break" style="white-space:pre-wrap" data-sv13-requisito="@criterio.Campo">@criterio.Requerido</td>
+                                                <td class="text-break"><span class="fw-semibold sv8-estado-revision" data-campo="@criterio.Campo" data-criterio="@criterio.Nombre" data-obligatorio="@(obligatorio ? "1" : "0")" data-estado="pendiente">Verificar</span><div class="text-muted fs-8 mt-1 sv13-motivo"></div></td>
                                             </tr>
-                                            <tr><td colspan="3" class="pt-0 pb-3">
-                                                <label class="d-flex flex-wrap gap-2 align-items-center">
-                                                    <span class="text-muted">Validación de Selección</span>
-                                                    <select class="form-select form-select-sm form-select-solid sv8-estado-revision flex-grow-1 w-auto" aria-label="@(Texto(catRevision?.Nombre) + ": " + criterio.Nombre)" data-criterio="@criterio.Nombre" data-obligatorio="@(obligatorio ? "1" : "0")">
-                                                        <option value="pendiente">Por verificar</option>
-                                                        <option value="cumple">Cumple</option>
-                                                        <option value="no-cumple">No cumple</option>
-                                                        @if (!obligatorio) { <option value="no-aplica">No aplica</option> }
-                                                    </select>
-                                                </label>
-                                            </td></tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                         </div>
                     }
-                        <div class="text-muted fs-8">Las marcas son temporales. Se conservan al cerrar este detalle, pero se reinician al cambiar de requerimiento o cerrar la ficha del postulante. No se guardan en SQL.</div>
+                        <div class="text-danger fs-8 sv15-experiencia-error" role="status"></div>
+                        <div class="text-muted fs-8">Resultado informativo de los datos cargados. Se recalcula al seleccionar otro requerimiento. No se guarda en SQL, no ordena postulantes ni genera asignaciones o cobertura.</div>
                     </div>
                     <div class="sv8-dialogo-footer border-top p-3 d-flex justify-content-end"><button type="button" class="btn btn-sm btn-light-primary sv8-cerrar-detalle">Cerrar detalle</button></div>
                 </dialog>
-                <div class="border rounded p-4 mb-4"><h5 class="mb-3">Datos de la solicitud</h5>
+                <dialog class="sv8-dialogo sv15-experiencia-dialogo" aria-label="Detalle de experiencia laboral" aria-modal="true">
+                    <div class="sv8-dialogo-header d-flex align-items-start justify-content-between gap-3 border-bottom p-4">
+                        <h4 class="sv15-experiencia-titulo mb-0">Detalle de experiencia laboral</h4>
+                        <button type="button" class="btn-close sv15-cerrar-experiencia" aria-label="Cerrar detalle de experiencia" autofocus></button>
+                    </div>
+                    <div class="sv8-dialogo-body p-4">
+                        <div class="text-muted fs-7">Tiempo de experiencia registrado</div>
+                        <div class="fw-bold fs-5 mb-4 sv15-experiencia-tiempo"></div>
+                        <div class="text-muted fs-7 mb-2">Detalle registrado por Reclutamiento</div>
+                        <div class="sel-note bg-light rounded p-3 text-gray-800 sv15-experiencia-texto"></div>
+                    </div>
+                    <div class="sv8-dialogo-footer border-top p-3 d-flex justify-content-end"><button type="button" class="btn btn-sm btn-light-primary sv15-cerrar-experiencia">Cerrar detalle</button></div>
+                </dialog>
+                <details class="sel-panel sel-v9-desplegable sv11-solicitud mb-4">
+                    <summary class="sel-panel-title h5 fw-bold text-gray-900">
+                        <span class="sel-icon bg-light-primary text-primary"><i class="ki-outline ki-clipboard fs-2" aria-hidden="true"></i></span>
+                        Datos de la solicitud
+                        <svg class="sel-v9-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <div class="sel-v9-contenido">
                     <div class="row g-4 align-items-start">
                     <div class="col-12"><div class="row g-3">
                     @foreach(var campo in new[]{("Empresa",s?.Empresa),("Unidad",s?.Unidad),("Sede",s?.Sede),("Dirección",s?.Direccion),("Fecha requerida",r.FechaRequerida.ToString("dd/MM/yyyy")),("Fecha de envío",r.FechaEnvio.ToString("dd/MM/yyyy HH:mm")),("Prioridad",r.Prioridad),("Motivo",d.Motivo)}){<div class="col-12 col-sm-6"><div class="text-muted fs-7">@campo.Item1</div><div class="fw-semibold text-break">@Texto(campo.Item2)</div></div>}
@@ -119,8 +133,15 @@
                         </div>
                     </div>
                     </div>
-                </div>
-                <h5 class="mb-3">Perfil y puestos solicitados</h5>
+                    </div>
+                </details>
+                <details class="sel-panel sel-v9-desplegable mb-4">
+                    <summary class="sel-panel-title h5 fw-bold text-gray-900">
+                        <span class="sel-icon bg-light-primary text-primary"><i class="ki-outline ki-clipboard fs-2" aria-hidden="true"></i></span>
+                        Perfil y puestos solicitados
+                        <svg class="sel-v9-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+                    </summary>
+                    <div class="sel-v9-contenido">
                 @foreach(var puesto in d.Detalles)
                 {
                     var catalogo=r.Ficha.PuestosRegistrados.FirstOrDefault(x=>x.Id==puesto.PuestoId);
@@ -129,6 +150,8 @@
                         <div class="col-12"><div class="text-muted fs-7">Requisitos adicionales</div><div class="text-break" style="white-space:pre-wrap">@Texto(puesto.Requisitos)</div></div>
                     </div></div>
                 }
+                    </div>
+                </details>
         </template>
     }
 </div>

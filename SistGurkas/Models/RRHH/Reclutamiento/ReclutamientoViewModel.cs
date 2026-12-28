@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
@@ -30,6 +30,52 @@ public class RegistroLlamadaRequest : IValidatableObject
     [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public string? Area { get; set; }
     [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public string? Puesto { get; set; }
     [StringLength(1000)] public string? Experiencia { get; set; }
+    public string? ExperienciaOpcion { get; set; }
+    [Range(0, 100)] public int? ExperienciaAnios { get; set; }
+    [Range(0, 11)] public int? ExperienciaMeses { get; set; }
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public int? ExperienciaMesesMin { get; set; }
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public int? ExperienciaMesesMax { get; set; }
+
+    // La duración se deriva en servidor; nunca se aceptan límites enviados por el navegador.
+    public (int Min, int Max)? ObtenerDuracionExperiencia()
+    {
+        switch (ExperienciaOpcion)
+        {
+            case "0": return (0, 0);
+            case "lt3": return (0, 2);
+            case "3": return (3, 3);
+            case "gt3": return (4, 5);
+            case "6": return (6, 6);
+            case "9": return (9, 9);
+            case "12": return (12, 12);
+            case "24": return (24, 24);
+            case "36": return (36, 36);
+            case "48": return (48, 48);
+            case "60": return (60, 60);
+            case "custom":
+                if (!ExperienciaAnios.HasValue || !ExperienciaMeses.HasValue ||
+                    ExperienciaAnios.Value < 0 || ExperienciaAnios.Value > 100 ||
+                    ExperienciaMeses.Value < 0 || ExperienciaMeses.Value > 11) return null;
+                var total = ExperienciaAnios.Value * 12 + ExperienciaMeses.Value;
+                return total <= 1200 ? (total, total) : ((int Min, int Max)?)null;
+            default: return null;
+        }
+    }
+    public string? TiempoExperienciaTexto => FormatearTiempoExperiencia(ExperienciaMesesMin, ExperienciaMesesMax);
+
+    protected static string? FormatearTiempoExperiencia(int? minimo, int? maximo)
+    {
+            if (!minimo.HasValue || !maximo.HasValue) return null;
+            int min = minimo.Value, max = maximo.Value;
+            if (min < 0 || max > 1200 || min > max) return null;
+            if (min == 0 && max == 0) return "Sin experiencia (0 meses completos)";
+            if (min == 0 && max == 2) return "Menor a 3 meses";
+            if (min == 4 && max == 5) return "Mayor a 3 y menor a 6 meses";
+            if (min != max) return $"{min}–{max} meses";
+            if (min < 12) return $"{min} meses";
+            int anios = min / 12, meses = min % 12;
+            return $"{anios} {(anios == 1 ? "año" : "años")}" + (meses == 0 ? "" : $" y {meses} {(meses == 1 ? "mes" : "meses")}");
+    }
      public bool? ActualmenteTrabaja { get; set; }
     [Range(0, 1000000)] public decimal? PretensionSalarial { get; set; }
     [StringLength(100)] public string? Disponibilidad { get; set; }
@@ -69,6 +115,13 @@ public class RegistroLlamadaRequest : IValidatableObject
 }
 public class LlamadaRegistro : RegistroLlamadaRequest
 {
+    // V59: duración actual solo para mostrar; no sustituye la ficha histórica ni se guarda por POST.
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever, System.Text.Json.Serialization.JsonIgnore]
+    public int? ExperienciaActualMesesMin { get; set; }
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever, System.Text.Json.Serialization.JsonIgnore]
+    public int? ExperienciaActualMesesMax { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? TiempoExperienciaActualTexto => FormatearTiempoExperiencia(ExperienciaActualMesesMin, ExperienciaActualMesesMax);
     public bool SoloObservacionListaNegra { get; set; }
     public string? ResumenObservacionListaNegra { get; set; }
     public long Id { get; set; }

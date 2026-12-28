@@ -58,6 +58,8 @@ public sealed class PostulanteSeleccionFila
     public string DetalleProcedencia { get; set; } = "";
     public string Area { get; set; } = "";
     public string Experiencia { get; set; } = "";
+    public int? ExperienciaMesesMin { get; set; }
+    public int? ExperienciaMesesMax { get; set; }
     public bool? ActualmenteTrabaja { get; set; }
     public decimal? PretensionSalarial { get; set; }
     public string Disponibilidad { get; set; } = "";

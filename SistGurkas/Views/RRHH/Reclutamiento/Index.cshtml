@@ -1,4 +1,4 @@
-@using SistGurkas.Models.RRHH.Reclutamiento
+﻿@using SistGurkas.Models.RRHH.Reclutamiento
 @model ReclutamientoViewModel
 @{ ViewData["Title"] = "Registro de llamadas"; }
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-4 mb-6">
@@ -139,7 +139,7 @@ else { <span class="text-muted">Contacto finalizado</span> }
 </div>
 </div></div>
 <div id="rcModalesCandidatos">
-@foreach(var r in Model.Registros){<div class="modal fade" id="detalle-@r.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h3 class="modal-title">@r.Nombres @r.Apellidos</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><dl class="row mb-0">@foreach(var d in new (string,string?)[]{("Tipo de documento",r.TipoDocumento),("Número de documento",r.Dni),("Celular",r.Celular),("Edad",r.Edad?.ToString()),("Distrito",r.Distrito),("Procedencia",r.Procedencia),("Detalle de procedencia",r.DetalleProcedencia),("Área",r.Area),("Puesto",r.Puesto),("Experiencia",r.Experiencia),("Trabaja actualmente",r.ActualmenteTrabaja.HasValue?(r.ActualmenteTrabaja.Value?"Sí":"No"):null),("Pretensión salarial",r.PretensionSalarial?.ToString()),("Disponibilidad",r.Disponibilidad),("Curso SUCAMEC",r.CursoSucamec),("Licencia L4",r.LicenciaL4.HasValue?(r.LicenciaL4.Value?"Sí":"No"):null),("Resultado",r.Resultado),("Interés",r.Interes),("Próxima llamada",r.ProximaLlamada?.ToString("dd/MM/yyyy")),("Entrevista",Model.Bitacoras[r.Celular][0].EntrevistaVigente?.ToString("dd/MM/yyyy")),("Tipo de entrevista",Model.Bitacoras[r.Celular][0].TipoEntrevista),("Empresa de entrevista",Model.Bitacoras[r.Celular][0].NombreEmpresaEntrevista),("Dirección de entrevista",Model.Bitacoras[r.Celular][0].DireccionEntrevista),("Observaciones",r.ResumenObservacionListaNegra ?? r.Observaciones)}){if(!string.IsNullOrWhiteSpace(d.Item2) && d.Item2.Trim() != "—" && d.Item2.Trim() != "-"){<dt class="col-5">@d.Item1</dt><dd class="col-7" style="@(d.Item1 == "Observaciones" && r.SoloObservacionListaNegra ? "white-space: pre-line;" : "")">@d.Item2</dd>}}</dl></div></div></div></div>}
+@foreach(var r in Model.Registros){<div class="modal fade" id="detalle-@r.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h3 class="modal-title">@r.Nombres @r.Apellidos</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><dl class="row mb-0">@foreach(var d in new (string,string?)[]{("Tipo de documento",r.TipoDocumento),("Número de documento",r.Dni),("Celular",r.Celular),("Edad",r.Edad?.ToString()),("Distrito",r.Distrito),("Procedencia",r.Procedencia),("Detalle de procedencia",r.DetalleProcedencia),("Área",r.Area),("Puesto",r.Puesto),(r.TiempoExperienciaTexto == null && r.TiempoExperienciaActualTexto != null ? "Tiempo de experiencia (actual)" : "Tiempo de experiencia",r.TiempoExperienciaTexto ?? r.TiempoExperienciaActualTexto ?? (!string.IsNullOrWhiteSpace(r.Experiencia) ? "Tiempo no registrado" : null)),("Detalle de experiencia",r.Experiencia),("Trabaja actualmente",r.ActualmenteTrabaja.HasValue?(r.ActualmenteTrabaja.Value?"Sí":"No"):null),("Pretensión salarial",r.PretensionSalarial?.ToString()),("Disponibilidad",r.Disponibilidad),("Curso SUCAMEC",r.CursoSucamec),("Licencia L4",r.LicenciaL4.HasValue?(r.LicenciaL4.Value?"Sí":"No"):null),("Resultado",r.Resultado),("Interés",r.Interes),("Próxima llamada",r.ProximaLlamada?.ToString("dd/MM/yyyy")),("Entrevista",Model.Bitacoras[r.Celular][0].EntrevistaVigente?.ToString("dd/MM/yyyy")),("Tipo de entrevista",Model.Bitacoras[r.Celular][0].TipoEntrevista),("Empresa de entrevista",Model.Bitacoras[r.Celular][0].NombreEmpresaEntrevista),("Dirección de entrevista",Model.Bitacoras[r.Celular][0].DireccionEntrevista),("Observaciones",r.ResumenObservacionListaNegra ?? r.Observaciones)}){if(!string.IsNullOrWhiteSpace(d.Item2) && d.Item2.Trim() != "—" && d.Item2.Trim() != "-"){<dt class="col-5">@d.Item1</dt><dd class="col-7" style="@(d.Item1 == "Observaciones" && r.SoloObservacionListaNegra ? "white-space: pre-line;" : "")">@d.Item2</dd>}}</dl></div></div></div></div>}
 @foreach (var r in Model.Registros)
 {
     var historial = Model.Bitacoras[r.Celular];
@@ -279,8 +279,41 @@ else { <span class="text-muted">Contacto finalizado</span> }
         </select>
         <span asp-validation-for="Formulario.LicenciaL4" class="text-danger"></span>
     </div>
+    <div class="col-12 col-md-4">
+        <label asp-for="Formulario.ExperienciaOpcion" class="form-label required">Tiempo de experiencia laboral</label>
+        <select asp-for="Formulario.ExperienciaOpcion" class="form-select" id="experienciaOpcion">
+            <option value="">Seleccionar experiencia</option>
+            <option value="0">Sin experiencia</option>
+            <option value="lt3">Menor a 3 meses</option>
+            <option value="3">3 meses</option>
+            <option value="gt3">Mayor a 3 y menor a 6 meses</option>
+            <option value="6">6 meses</option>
+            <option value="9">9 meses</option>
+            <option value="12">1 año</option>
+            <option value="24">2 años</option>
+            <option value="36">3 años</option>
+            <option value="48">4 años</option>
+            <option value="60">5 años</option>
+            <option value="custom">Personalizado</option>
+        </select>
+        <span asp-validation-for="Formulario.ExperienciaOpcion" class="text-danger"></span>
+    </div>
+    <div id="experienciaPersonalizada" class="col-12 col-md-8 d-none">
+        <div class="row g-3">
+            <div class="col-6">
+                <label asp-for="Formulario.ExperienciaAnios" class="form-label required">Años</label>
+                <input asp-for="Formulario.ExperienciaAnios" id="experienciaAnios" type="number" min="0" max="100" step="1" class="form-control" disabled />
+                <span asp-validation-for="Formulario.ExperienciaAnios" class="text-danger"></span>
+            </div>
+            <div class="col-6">
+                <label asp-for="Formulario.ExperienciaMeses" class="form-label required">Meses</label>
+                <input asp-for="Formulario.ExperienciaMeses" id="experienciaMeses" type="number" min="0" max="11" step="1" class="form-control" disabled />
+                <span asp-validation-for="Formulario.ExperienciaMeses" class="text-danger"></span>
+            </div>
+        </div>
+    </div>
     <div class="col-12">
-        <label asp-for="Formulario.Experiencia" class="form-label required">Experiencia laboral</label>
+        <label asp-for="Formulario.Experiencia" class="form-label required">Detalle de experiencia laboral</label>
         <textarea asp-for="Formulario.Experiencia" placeholder="Detalle de experiencia" class="form-control" rows="2" maxlength="1000"></textarea>
         <span asp-validation-for="Formulario.Experiencia" class="text-danger"></span>
     </div>
@@ -522,6 +555,20 @@ else { <span class="text-muted">Contacto finalizado</span> }
      if(!mostrar) campo.value='';
      actualizarEmpresa(document.getElementById(grupo),mostrar);
  }
+ // V58: los campos personalizados solo se envían al registrar una ficha interesada.
+ const experienciaOpcion=document.getElementById('experienciaOpcion');
+ const experienciaAnios=document.getElementById('experienciaAnios');
+ const experienciaMeses=document.getElementById('experienciaMeses');
+ function estadoExperiencia(){
+     const completa=fichaInteresada();
+     const personalizada=completa && experienciaOpcion.value==='custom';
+     experienciaOpcion.disabled=!completa; experienciaOpcion.required=completa;
+     document.getElementById('experienciaPersonalizada').classList.toggle('d-none',!personalizada);
+     for(const campo of [experienciaAnios,experienciaMeses]){campo.disabled=!personalizada;campo.required=personalizada;}
+     experienciaMeses.setCustomValidity(personalizada && experienciaAnios.value==='100' && Number(experienciaMeses.value)>0 ? 'El máximo es 100 años.' : '');
+ }
+ for(const campo of [experienciaOpcion,experienciaAnios,experienciaMeses]) campo.addEventListener('change',estadoExperiencia);
+ for(const campo of [experienciaAnios,experienciaMeses]) campo.addEventListener('input',estadoExperiencia);
  function seguimiento(){
      const completa=fichaInteresada();
      const elegido=!!valorRadio(resultado);
@@ -546,6 +593,7 @@ else { <span class="text-muted">Contacto finalizado</span> }
          if(obligatorios.includes(nombre)) control.closest('div')?.querySelector('label')?.classList.toggle('required',completa);
      }
      estadoLaboral();
+     estadoExperiencia();
  }
  resultado.addEventListener('change',seguimiento);document.querySelectorAll('[name="Formulario.Interes"]').forEach(c=>c.addEventListener('change',seguimiento));seguimiento();
  const distrito = document.getElementById('reclutamientoDistrito');
@@ -602,6 +650,7 @@ else { <span class="text-muted">Contacto finalizado</span> }
  let versionConsulta = 0, consultando = false, candidatoIntento = null;
  function limpiarFicha(numero){
    modalLlamada.querySelector('form').reset();
+   experienciaOpcion.value=''; experienciaAnios.value=''; experienciaMeses.value='';
    quitarMarcaLista(); reiniciarLista();
    seleccionarRadio(resultado,''); celular.value=numero;
    distrito.value=''; origen.value=''; origen.dataset.seleccion='';

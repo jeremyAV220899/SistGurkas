@@ -72,12 +72,17 @@ public sealed class PostulantesController : Controller
             vm.Anteriores = rd.GetInt64(3); vm.Pagina = rd.GetInt32(4);
             if (!await rd.NextResultAsync(ct)) throw new InvalidOperationException("Faltan filas de Selección.");
             string Texto(int i) => rd.IsDBNull(i) ? "" : rd.GetString(i);
+            // V15: las dos columnas se agregan al final del segundo resultset.
+            var ordExperienciaMin = rd.GetOrdinal("ExperienciaMesesMin");
+            var ordExperienciaMax = rd.GetOrdinal("ExperienciaMesesMax");
             while (await rd.ReadAsync(ct)) vm.Filas.Add(new PostulanteSeleccionFila {
                 IdPostulante = rd.GetInt32(0), IdEntrevista = rd.GetInt64(1), Nombre = Texto(2), Documento = Texto(3),
                 Celular = Texto(4), Puesto = Texto(5), Reclutador = Texto(6), FechaEntrevista = rd.GetDateTime(7),
                 Modalidad = Texto(8), Empresa = Texto(9), Direccion = Texto(10), Estado = Texto(11), Observaciones = Texto(12),
                 Edad = rd.IsDBNull(13) ? (int?)null : rd.GetInt32(13), Distrito = Texto(14),
                 Procedencia = Texto(15), DetalleProcedencia = Texto(16), Area = Texto(17), Experiencia = Texto(18),
+                ExperienciaMesesMin = rd.IsDBNull(ordExperienciaMin) ? (int?)null : rd.GetInt32(ordExperienciaMin),
+                ExperienciaMesesMax = rd.IsDBNull(ordExperienciaMax) ? (int?)null : rd.GetInt32(ordExperienciaMax),
                 ActualmenteTrabaja = rd.IsDBNull(19) ? (bool?)null : rd.GetBoolean(19),
                 PretensionSalarial = rd.IsDBNull(20) ? (decimal?)null : rd.GetDecimal(20),
                 Disponibilidad = Texto(21), CursoSucamec = Texto(22),
